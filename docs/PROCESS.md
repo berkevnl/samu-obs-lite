@@ -105,4 +105,17 @@ Bu doküman, `samu-obs-lite` projesinin her geliştirme adımını, keşfedilen 
   - Her ders için kart bileşeni (`createCourseCard`) yazıldı: ders kodu, şube, ders adı, sonuç/geçme durumu, ortalama, harf notu rozeti ve sınav notları (`Vize`, `Final` vb.) güvenli DOM (`textContent`) ile basılıyor.
   - Giriş ve oturum kapatma (`sessionStorage` temizleme) akışı korundu.
 
-**Durum:** Lokal commit için hazır; kullanıcının görsel arayüz ve dönem geçiş testi bekleniyor.
+**Durum:** Kart tabanlı not listesi arayüzü ve dönem geçişi doğrulandı; `04c1318` commit'i `origin/main` dalına pushlandı.
+
+---
+
+## Adım 7: Kategori Seçim Ekranı ve Yeni OBS Sayfalarının Eklenmesi
+
+**Amaç:** Giriş sonrasında doğrudan not listesi açmak yerine ana kategori ekranı sunmak; buradan **Not Listesi** modülüne geçiş sağlamak ve **Alınan Dersler**, **Devamsızlık Durumu** gibi diğer OBS kategorilerini eklemek için menü/HTML keşfini kolaylaştırmak.
+
+**Yapılanlar (İlk Parça — Kategori Merkezi):**
+- [index.html](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/index.html) ve [app.js](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/app.js) güncellendi:
+  - Giriş sonrasında `#category-hub` açılıyor; **Not Listesi** kartına tıklanınca `/oibs/std/not_listesi_op.aspx` yükleniyor ve `"← Kategoriler"` butonuyla ana kategori ekranına dönülebiliyor.
+  - Diğer kategorilerin yol ve HTML yapısını kolayca alıp paylaşabilmek için kategori ekranının altına açılır/kapanır **"Yeni Sayfa Keşfet"** paneli eklendi.
+
+**Durum:** Lokal commit için hazır; kullanıcının kategori akışını test etmesi ve eklenecek diğer kategorilerin yol/HTML bilgilerini paylaşması bekleniyor.

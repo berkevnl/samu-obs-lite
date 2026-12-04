@@ -3,6 +3,7 @@ import { parseGradesHtml } from "./parser.js";
 const WORKER_BASE_URL = "https://samu-obs-lite-proxy.berkevnl.workers.dev";
 const OBS_ORIGIN = "https://obs.samsun.edu.tr";
 const LOGIN_PATH = "/oibs/std/login.aspx";
+const INDEX_PATH = "/oibs/std/index.aspx";
 const CAPTCHA_PATH = "/oibs/captcha/CaptchaImg.aspx";
 const GRADES_PATH = "/oibs/std/not_listesi_op.aspx";
 
@@ -13,7 +14,9 @@ const STORAGE_KEYS = {
 
 const els = {
   loginSection: document.getElementById("login-section"),
-  gradesSection: document.getElementById("grades-section"),
+  dashboardSection: document.getElementById("dashboard-section"),
+  categoryHub: document.getElementById("category-hub"),
+  gradesView: document.getElementById("grades-view"),
   logoutBtn: document.getElementById("logout-btn"),
   loginForm: document.getElementById("login-form"),
   loginError: document.getElementById("login-error"),
@@ -23,11 +26,20 @@ const els = {
   captchaImg: document.getElementById("captcha-img"),
   captchaCode: document.getElementById("captcha-code"),
   refreshCaptchaBtn: document.getElementById("refresh-captcha-btn"),
+  openGradesBtn: document.getElementById("open-grades-btn"),
+  backToCategoriesBtn: document.getElementById("back-to-categories-btn"),
   semesterSelect: document.getElementById("semester-select"),
   statusBanner: document.getElementById("status-banner"),
   gradesLoading: document.getElementById("grades-loading"),
   courseCount: document.getElementById("course-count"),
   coursesList: document.getElementById("courses-list"),
+  inspectPathForm: document.getElementById("inspect-path-form"),
+  inspectPathInput: document.getElementById("inspect-path-input"),
+  discoveredLinks: document.getElementById("discovered-links"),
+  inspectOutputWrap: document.getElementById("inspect-output-wrap"),
+  inspectMeta: document.getElementById("inspect-meta"),
+  inspectHtmlPreview: document.getElementById("inspect-html-preview"),
+  copyInspectHtmlBtn: document.getElementById("copy-inspect-html-btn"),
 };
 
 let loginHiddenTokens = {
@@ -37,6 +49,7 @@ let loginHiddenTokens = {
 };
 let gradesFormState = null;
 let captchaObjectUrl = null;
+let lastInspectedHtml = "";
 
 function getStoredCookies() {
   return sessionStorage.getItem(STORAGE_KEYS.cookies) || "";
@@ -52,6 +65,7 @@ function clearSession() {
   sessionStorage.removeItem(STORAGE_KEYS.cookies);
   sessionStorage.removeItem(STORAGE_KEYS.authenticated);
   gradesFormState = null;
+  lastInspectedHtml = "";
 }
 
 function showError(message) {
@@ -83,6 +97,22 @@ function setGradesLoading(isLoading) {
   els.semesterSelect.disabled = isLoading;
   els.gradesLoading.classList.toggle("hidden", !isLoading);
   els.coursesList.classList.toggle("opacity-50", isLoading);
+}
+
+function showDashboardHub() {
+  els.loginSection.classList.add("hidden");
+  els.dashboardSection.classList.remove("hidden");
+  els.categoryHub.classList.remove("hidden");
+  els.gradesView.classList.add("hidden");
+  els.logoutBtn.classList.remove("hidden");
+}
+
+function showGradesView() {
+  els.loginSection.classList.add("hidden");
+  els.dashboardSection.classList.remove("hidden");
+  els.categoryHub.classList.add("hidden");
+  els.gradesView.classList.remove("hidden");
+  els.logoutBtn.classList.remove("hidden");
 }
 
 async function obsFetch(path, { method = "GET", body = null, headers = {}, refererPath = LOGIN_PATH } = {}) {
@@ -149,7 +179,7 @@ async function loadCaptchaImage() {
 async function initLoginPage() {
   clearError();
   els.loginSection.classList.remove("hidden");
-  els.gradesSection.classList.add("hidden");
+  els.dashboardSection.classList.add("hidden");
   els.logoutBtn.classList.add("hidden");
 
   try {
@@ -164,6 +194,92 @@ async function initLoginPage() {
   } catch (err) {
     showError(err.message || "OBS bağlantısı başlatılamadı.");
   }
+}
+
+function extractNavigationTargets(doc, basePath) {
+  const targets = [];
+  const seen = new Set();
+
+  const addTarget = (label, path) => {
+    if (!path || path.startsWith("javascript:") || path === "#") return;
+    let normalized = path;
+    try {
+      const resolved = new URL(path, `${OBS_ORIGIN}${basePath}`);
+      if (resolved.origin !== OBS_ORIGIN) return;
+      normalized = resolved.pathname + resolved.search;
+    } catch {
+      return;
+    }
+    if (seen.has(normalized)) return;
+    seen.add(normalized);
+    targets.push({ label: label || normalized, path: normalized });
+  };
+
+  for (const frame of doc.querySelectorAll("iframe[src]")) {
+    addTarget(`iframe: ${frame.id || "içerik"}`, frame.getAttribute("src"));
+  }
+  for (const link of doc.querySelectorAll("a[href]")) {
+    addTarget(link.textContent.replace(/\s+/g, " ").trim(), link.getAttribute("href"));
+  }
+  for (const el of doc.querySelectorAll("[onclick]")) {
+    const match = (el.getAttribute("onclick") || "").match(/['"]([^'"]*\.aspx[^'"]*)['"]/i);
+    if (match) {
+      addTarget(el.textContent.replace(/\s+/g, " ").trim(), match[1]);
+    }
+  }
+  return targets;
+}
+
+function renderDiscoveredLinks(doc, baseUrl) {
+  const targets = extractNavigationTargets(doc, baseUrl);
+  els.discoveredLinks.innerHTML = "";
+
+  for (const item of targets) {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className =
+      "w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs hover:border-slate-400 hover:bg-slate-100";
+
+    const titleEl = document.createElement("div");
+    titleEl.className = "truncate font-medium text-slate-800";
+    titleEl.textContent = item.label;
+
+    const pathEl = document.createElement("div");
+    pathEl.className = "truncate font-mono text-[11px] text-slate-500";
+    pathEl.textContent = item.path;
+
+    btn.append(titleEl, pathEl);
+    btn.addEventListener("click", () => inspectObsPath(item.path, baseUrl));
+    li.appendChild(btn);
+    els.discoveredLinks.appendChild(li);
+  }
+}
+
+async function inspectObsPath(path, refererPath = INDEX_PATH, { showOutput = true } = {}) {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  const { response, finalUrl } = await obsFetch(normalized, {
+    method: "GET",
+    refererPath,
+  });
+  const html = await response.text();
+  const doc = parseHtml(html);
+
+  if (isLoginPage(doc, finalUrl)) {
+    clearSession();
+    await initLoginPage();
+    showError("Oturum süresi doldu, lütfen tekrar giriş yapın.");
+    return false;
+  }
+
+  renderDiscoveredLinks(doc, finalUrl);
+  if (showOutput) {
+    lastInspectedHtml = html;
+    els.inspectOutputWrap.classList.remove("hidden");
+    els.inspectMeta.textContent = `Yol: ${finalUrl} | Boyut: ${html.length} karakter`;
+    els.inspectHtmlPreview.textContent = html;
+  }
+  return true;
 }
 
 function getLetterBadgeClasses(letter) {
@@ -236,7 +352,7 @@ function createCourseCard(course) {
   titleWrap.append(metaLine, courseName);
 
   const gradeSummary = document.createElement("div");
-  gradeSummary.className = "flex items-center gap-3 shrink-0";
+  gradeSummary.className = "flex shrink-0 items-center gap-3";
 
   const avgBox = document.createElement("div");
   avgBox.className = "text-right";
@@ -323,6 +439,7 @@ function renderParsedGrades(parsed) {
 
 async function fetchAndRenderGrades({ semesterValue = null } = {}) {
   clearStatus();
+  showGradesView();
   setGradesLoading(true);
 
   try {
@@ -348,7 +465,7 @@ async function fetchAndRenderGrades({ semesterValue = null } = {}) {
     } else {
       result = await obsFetch(GRADES_PATH, {
         method: "GET",
-        refererPath: "/oibs/std/index.aspx",
+        refererPath: INDEX_PATH,
       });
     }
 
@@ -367,9 +484,6 @@ async function fetchAndRenderGrades({ semesterValue = null } = {}) {
       showStatus("Not tablosu sayfada bulunamadı.");
     }
 
-    els.loginSection.classList.add("hidden");
-    els.gradesSection.classList.remove("hidden");
-    els.logoutBtn.classList.remove("hidden");
     renderParsedGrades(parsed);
   } catch (err) {
     showStatus(`Notlar çekilirken hata oluştu: ${err.message}`);
@@ -429,7 +543,8 @@ els.loginForm.addEventListener("submit", async (event) => {
     els.password.value = "";
     els.captchaCode.value = "";
     sessionStorage.setItem(STORAGE_KEYS.authenticated, "1");
-    await fetchAndRenderGrades();
+    showDashboardHub();
+    renderDiscoveredLinks(doc, finalUrl);
   } catch (err) {
     showError(err.message || "Giriş isteği sırasında hata oluştu.");
   } finally {
@@ -437,10 +552,34 @@ els.loginForm.addEventListener("submit", async (event) => {
   }
 });
 
+els.openGradesBtn.addEventListener("click", () => {
+  fetchAndRenderGrades();
+});
+
+els.backToCategoriesBtn.addEventListener("click", () => {
+  showDashboardHub();
+});
+
 els.semesterSelect.addEventListener("change", async (event) => {
   const selectedValue = event.target.value;
   if (!selectedValue) return;
   await fetchAndRenderGrades({ semesterValue: selectedValue });
+});
+
+els.inspectPathForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const path = els.inspectPathInput.value.trim() || INDEX_PATH;
+  await inspectObsPath(path);
+});
+
+els.copyInspectHtmlBtn.addEventListener("click", async () => {
+  if (!lastInspectedHtml) return;
+  await navigator.clipboard.writeText(lastInspectedHtml);
+  const prev = els.copyInspectHtmlBtn.textContent;
+  els.copyInspectHtmlBtn.textContent = "Kopyalandı";
+  setTimeout(() => {
+    els.copyInspectHtmlBtn.textContent = prev;
+  }, 1500);
 });
 
 els.refreshCaptchaBtn.addEventListener("click", async () => {
@@ -462,7 +601,10 @@ async function bootstrap() {
   const isAuth = sessionStorage.getItem(STORAGE_KEYS.authenticated) === "1";
 
   if (existingCookies && isAuth) {
-    await fetchAndRenderGrades();
+    const alive = await inspectObsPath(INDEX_PATH, LOGIN_PATH, { showOutput: false });
+    if (alive) {
+      showDashboardHub();
+    }
   } else {
     clearSession();
     await initLoginPage();
