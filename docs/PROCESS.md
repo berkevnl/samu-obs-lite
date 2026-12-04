@@ -60,4 +60,20 @@ Bu doküman, `samu-obs-lite` projesinin her geliştirme adımını, keşfedilen 
   - `Access-Control-Allow-Origin: *` ve `Access-Control-Expose-Headers` başlıkları eklendi.
 - `wrangler deploy --dry-run` (5.87 KiB / gzip 1.89 KiB) ve `/__health` + `OPTIONS` CORS doğrulamaları başarıyla geçti.
 
-**Durum:** Lokal commit için hazır; kullanıcının `wrangler login` + `wrangler deploy` sonrası canlı testinden geçince `origin/main` dalına pushlanacak.
+**Durum:** Canlı Worker (`https://samu-obs-lite-proxy.berkevnl.workers.dev`) `/__health` ve `/oibs/std/login.aspx` testlerinden geçti; `dfa62a2` commit'i `origin/main` dalına pushlandı.
+
+---
+
+## Adım 4: Giriş Akışı, Güvenlik Sorusu ve `sessionStorage` Oturum Yönetimi
+
+**Amaç:** OBS giriş sayfasındaki gizli tokenları (`__VIEWSTATE`, `__VIEWSTATEGENERATOR`, `__RequestVerificationToken`) ve toplama sorusu görselini (`CaptchaImg.aspx`) Worker üzerinden çekip kullanıcının manuel giriş yapmasını sağlamak; dönen oturum çerezlerini yalnızca `sessionStorage` içinde tutmak ve giriş sonrası sayfa/menü yollarını doğrulamak.
+
+**Yapılanlar:**
+- [index.html](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/index.html) güncellendi: Öğrenci giriş formu, güvenlik kodu görseli + yenileme butonu ve giriş sonrası oturum/menü keşif paneli eklendi.
+- [app.js](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/app.js) yazıldı:
+  - Worker adresi (`https://samu-obs-lite-proxy.berkevnl.workers.dev`) üzerinden `GET /oibs/std/login.aspx` ve `GET /oibs/captcha/CaptchaImg.aspx` çağrıları `X-OBS-Cookie` başlığıyla eşlendi.
+  - `POST /oibs/std/login.aspx` form verileri (`txtParamT01`, `txtParamT02`, `txtParamT1`, `txtSecCode`, `__EVENTTARGET=btnLogin` ve gizli ASP.NET alanları) ile gönderildi; şifre hiçbir yerde saklanmaz.
+  - Giriş başarılıysa oturum çerezleri (`obs_cookies`) ve son yol (`obs_last_url`) yalnızca `sessionStorage`'da saklanır; giriş sonrası sayfadan menü linkleri ve `iframe` yolları çıkarılır.
+  - Hatalı giriş durumunda `#lblSonuclar` mesajı gösterilir, tokenlar ve güvenlik kodu görseli yenilenir.
+
+**Durum:** Lokal commit için hazır; kullanıcının gerçek OBS hesabı ile giriş & menü/not sayfası keşif testi bekleniyor.
