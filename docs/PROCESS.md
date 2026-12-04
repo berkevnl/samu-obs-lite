@@ -42,4 +42,22 @@ Bu doküman, `samu-obs-lite` projesinin her geliştirme adımını, keşfedilen 
 - `worker/package.json` tanımlandı ve `npm --prefix worker install` ile `wrangler` (`4.171.0`) kuruldu.
 - `npx --prefix worker wrangler --version` ile kurulum doğrulandı.
 
-**Durum:** Lokal commit için hazır; kullanıcı doğrulaması sonrası `origin/main` dalına pushlanacak.
+**Durum:** Tamamlandı, `f7329a3` commit'i ile `origin/main` dalına pushlandı.
+
+---
+
+## Adım 3: Cloudflare Worker (CORS & Durumsuz Oturum Proxy)
+
+**Amaç:** Tarayıcıdan `obs.samsun.edu.tr` adresine atılan isteklerdeki CORS kısıtını aşmak ve tarayıcı `fetch()` API'sinin kısıtladığı `Cookie` / `Set-Cookie` başlıklarını güvenli bir şekilde durumsuz (stateless) olarak taşımak.
+
+**Yapılanlar:**
+- `worker/wrangler.toml` yapılandırması (`samu-obs-lite-proxy`) oluşturuldu.
+- `worker/src/index.js` içinde durumsuz proxy yazıldı:
+  - Yalnızca `https://obs.samsun.edu.tr` hedeflerine `GET`, `POST`, `OPTIONS` istekleri iletilir (açık proxy engeli).
+  - Sağlık kontrolü için `/__health` endpoint'i eklendi.
+  - İstek gövdesi, şifre veya çerezler loglanmaz ve kaydedilmez.
+  - Tarayıcı `X-OBS-Cookie` başlığı ile gönderilen çerezler hedefe `Cookie` olarak iletilir; yanıttaki `Set-Cookie` ve yönlendirme (`302` vb.) zinciri Worker içinde takip edilip güncel çerezler `X-OBS-Set-Cookie`, son gidilen yol ise `X-OBS-Final-Url` başlığıyla tarayıcıya döndürülür.
+  - `Access-Control-Allow-Origin: *` ve `Access-Control-Expose-Headers` başlıkları eklendi.
+- `wrangler deploy --dry-run` (5.87 KiB / gzip 1.89 KiB) ve `/__health` + `OPTIONS` CORS doğrulamaları başarıyla geçti.
+
+**Durum:** Lokal commit için hazır; kullanıcının `wrangler login` + `wrangler deploy` sonrası canlı testinden geçince `origin/main` dalına pushlanacak.

@@ -1,0 +1,189 @@
+const TARGET_ORIGIN = "https://obs.samsun.edu.tr";
+const MAX_REDIRECTS = 5;
+
+const ALLOWED_METHODS = new Set(["GET", "POST", "OPTIONS"]);
+
+function buildCorsHeaders() {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-OBS-Cookie, X-OBS-Referer",
+    "Access-Control-Expose-Headers":
+      "X-OBS-Set-Cookie, X-OBS-Final-Url, X-OBS-Status",
+    "Access-Control-Max-Age": "86400",
+  };
+}
+
+function parseCookieHeader(cookieStr) {
+  const jar = new Map();
+  if (!cookieStr) return jar;
+  for (const part of cookieStr.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const name = part.slice(0, idx).trim();
+    const value = part.slice(idx + 1).trim();
+    if (name) jar.set(name, value);
+  }
+  return jar;
+}
+
+function extractSetCookies(headers) {
+  if (typeof headers.getSetCookie === "function") {
+    return headers.getSetCookie();
+  }
+  const raw = headers.get("set-cookie");
+  return raw ? [raw] : [];
+}
+
+function mergeSetCookies(jar, headers) {
+  for (const entry of extractSetCookies(headers)) {
+    const semi = entry.indexOf(";");
+    const pair = (semi === -1 ? entry : entry.slice(0, semi)).trim();
+    const eq = pair.indexOf("=");
+    if (eq <= 0) continue;
+    const name = pair.slice(0, eq).trim();
+    const value = pair.slice(eq + 1).trim();
+    if (name) jar.set(name, value);
+  }
+}
+
+function serializeCookieJar(jar) {
+  return Array.from(jar.entries())
+    .map(([k, v]) => `${k}=${v}`)
+    .join("; ");
+}
+
+function sanitizeReferer(rawReferer) {
+  if (!rawReferer) return `${TARGET_ORIGIN}/oibs/std/login.aspx`;
+  try {
+    const resolved = new URL(rawReferer, TARGET_ORIGIN);
+    if (resolved.origin === TARGET_ORIGIN) return resolved.toString();
+  } catch {
+    // Fallback to login page referer
+  }
+  return `${TARGET_ORIGIN}/oibs/std/login.aspx`;
+}
+
+export default {
+  async fetch(request) {
+    const corsHeaders = buildCorsHeaders();
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
+
+    if (!ALLOWED_METHODS.has(request.method)) {
+      return new Response("Method Not Allowed", {
+        status: 405,
+        headers: corsHeaders,
+      });
+    }
+
+    const reqUrl = new URL(request.url);
+
+    if (reqUrl.pathname === "/__health") {
+      return new Response(
+        JSON.stringify({ ok: true, target: TARGET_ORIGIN }),
+        {
+          status: 200,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+    }
+
+    let currentUrl = new URL(reqUrl.pathname + reqUrl.search, TARGET_ORIGIN);
+    if (currentUrl.origin !== TARGET_ORIGIN) {
+      return new Response("Forbidden target", { status: 403, headers: corsHeaders });
+    }
+
+    const cookieJar = parseCookieHeader(request.headers.get("X-OBS-Cookie"));
+    const bodyBuffer =
+      request.method === "POST" ? await request.arrayBuffer() : null;
+
+    let method = request.method;
+    let payload = bodyBuffer;
+    const contentType = request.headers.get("Content-Type");
+    const referer = sanitizeReferer(request.headers.get("X-OBS-Referer"));
+
+    let upstreamRes = null;
+
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const upstreamHeaders = new Headers();
+      upstreamHeaders.set("Origin", TARGET_ORIGIN);
+      upstreamHeaders.set("Referer", referer);
+      upstreamHeaders.set(
+        "Accept",
+        request.headers.get("Accept") ||
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/*,*/*;q=0.8"
+      );
+      upstreamHeaders.set("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.8");
+
+      if (method === "POST" && contentType) {
+        upstreamHeaders.set("Content-Type", contentType);
+      }
+
+      const cookieHeader = serializeCookieJar(cookieJar);
+      if (cookieHeader) {
+        upstreamHeaders.set("Cookie", cookieHeader);
+      }
+
+      upstreamRes = await fetch(currentUrl.toString(), {
+        method,
+        headers: upstreamHeaders,
+        body: method === "POST" ? payload : undefined,
+        redirect: "manual",
+      });
+
+      mergeSetCookies(cookieJar, upstreamRes.headers);
+
+      const isRedirect =
+        upstreamRes.status >= 300 &&
+        upstreamRes.status < 400 &&
+        upstreamRes.headers.has("Location");
+
+      if (!isRedirect) {
+        break;
+      }
+
+      const nextUrl = new URL(
+        upstreamRes.headers.get("Location"),
+        currentUrl.toString()
+      );
+      if (nextUrl.origin !== TARGET_ORIGIN) {
+        return new Response("Blocked external redirect", {
+          status: 502,
+          headers: corsHeaders,
+        });
+      }
+
+      currentUrl = nextUrl;
+      if (upstreamRes.status !== 307 && upstreamRes.status !== 308) {
+        method = "GET";
+        payload = null;
+      }
+    }
+
+    const responseHeaders = new Headers(corsHeaders);
+    const upstreamType = upstreamRes.headers.get("Content-Type");
+    if (upstreamType) {
+      responseHeaders.set("Content-Type", upstreamType);
+    }
+    responseHeaders.set("Cache-Control", "no-store");
+    responseHeaders.set("X-OBS-Final-Url", currentUrl.pathname + currentUrl.search);
+    responseHeaders.set("X-OBS-Status", String(upstreamRes.status));
+
+    const mergedCookies = serializeCookieJar(cookieJar);
+    if (mergedCookies) {
+      responseHeaders.set("X-OBS-Set-Cookie", mergedCookies);
+    }
+
+    return new Response(upstreamRes.body, {
+      status: upstreamRes.status,
+      headers: responseHeaders,
+    });
+  },
+};
