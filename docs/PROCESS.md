@@ -91,4 +91,18 @@ Bu doküman, `samu-obs-lite` projesinin her geliştirme adımını, keşfedilen 
 - [app.js](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/app.js) ve [index.html](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/index.html) güncellendi: Giriş sonrası doğrudan `/oibs/std/not_listesi_op.aspx` çekilip dönem seçici + ayıklanmış JSON çıktısı ekranda gösteriliyor.
 - **Not:** `not_listesi_op.aspx` HTML'inde AKTS ve GANO alanları yer almıyor; ilk fazda buradaki tüm not verilerini gösterip AKTS/GANO için gerekiyorsa sonraki adımda transkript/özet sayfası incelenecek.
 
-**Durum:** Lokal commit için hazır; kullanıcının not parse ve dönem değiştirme testi bekleniyor.
+**Durum:** `parser.js` ile mevcut ve geçmiş dönem notlarının ayrıştırılması kullanıcı tarafından doğrulandı; `419504d` commit'i `origin/main` dalına pushlandı.
+
+---
+
+## Adım 6: Tailwind CSS ile Ders ve Not Verilerinin Arayüzde Gösterimi
+
+**Amaç:** Ham JSON önizlemesini kaldırıp ayıklanan ders, sınav notu, ortalama, harf notu ve geçme durumu bilgilerini sade bir Tailwind CSS arayüzüyle kendi sayfamızda listelemek.
+
+**Yapılanlar:**
+- [index.html](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/index.html) ve [app.js](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/app.js) güncellendi:
+  - Dönem seçici (`#semester-select`), ders sayısı rozeti ve yükleniyor durumu eklendi.
+  - Her ders için kart bileşeni (`createCourseCard`) yazıldı: ders kodu, şube, ders adı, sonuç/geçme durumu, ortalama, harf notu rozeti ve sınav notları (`Vize`, `Final` vb.) güvenli DOM (`textContent`) ile basılıyor.
+  - Giriş ve oturum kapatma (`sessionStorage` temizleme) akışı korundu.
+
+**Durum:** Lokal commit için hazır; kullanıcının görsel arayüz ve dönem geçiş testi bekleniyor.

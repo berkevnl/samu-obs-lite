@@ -13,7 +13,7 @@ const STORAGE_KEYS = {
 
 const els = {
   loginSection: document.getElementById("login-section"),
-  sessionSection: document.getElementById("session-section"),
+  gradesSection: document.getElementById("grades-section"),
   logoutBtn: document.getElementById("logout-btn"),
   loginForm: document.getElementById("login-form"),
   loginError: document.getElementById("login-error"),
@@ -23,11 +23,11 @@ const els = {
   captchaImg: document.getElementById("captcha-img"),
   captchaCode: document.getElementById("captcha-code"),
   refreshCaptchaBtn: document.getElementById("refresh-captcha-btn"),
-  sessionUrl: document.getElementById("session-url"),
   semesterSelect: document.getElementById("semester-select"),
   statusBanner: document.getElementById("status-banner"),
+  gradesLoading: document.getElementById("grades-loading"),
   courseCount: document.getElementById("course-count"),
-  parsedJsonPreview: document.getElementById("parsed-json-preview"),
+  coursesList: document.getElementById("courses-list"),
 };
 
 let loginHiddenTokens = {
@@ -74,9 +74,15 @@ function clearStatus() {
   els.statusBanner.classList.add("hidden");
 }
 
-function setLoading(isLoading) {
+function setLoginLoading(isLoading) {
   els.loginSubmitBtn.disabled = isLoading;
-  els.loginSubmitBtn.textContent = isLoading ? "İşleniyor..." : "Giriş Yap";
+  els.loginSubmitBtn.textContent = isLoading ? "Giriş yapılıyor..." : "Giriş Yap";
+}
+
+function setGradesLoading(isLoading) {
+  els.semesterSelect.disabled = isLoading;
+  els.gradesLoading.classList.toggle("hidden", !isLoading);
+  els.coursesList.classList.toggle("opacity-50", isLoading);
 }
 
 async function obsFetch(path, { method = "GET", body = null, headers = {}, refererPath = LOGIN_PATH } = {}) {
@@ -143,7 +149,7 @@ async function loadCaptchaImage() {
 async function initLoginPage() {
   clearError();
   els.loginSection.classList.remove("hidden");
-  els.sessionSection.classList.add("hidden");
+  els.gradesSection.classList.add("hidden");
   els.logoutBtn.classList.add("hidden");
 
   try {
@@ -160,8 +166,132 @@ async function initLoginPage() {
   }
 }
 
-function renderParsedGrades(parsed, finalUrl) {
-  els.sessionUrl.textContent = finalUrl;
+function getLetterBadgeClasses(letter) {
+  const normalized = (letter || "").toUpperCase();
+  if (["AA", "BA", "BB", "CB", "CC"].includes(normalized)) {
+    return "bg-emerald-100 text-emerald-800 border-emerald-200";
+  }
+  if (["DC", "DD"].includes(normalized)) {
+    return "bg-amber-100 text-amber-800 border-amber-200";
+  }
+  if (["FD", "FF", "DZ", "YZ", "FZ"].includes(normalized)) {
+    return "bg-red-100 text-red-800 border-red-200";
+  }
+  return "bg-slate-100 text-slate-600 border-slate-200";
+}
+
+function getStatusClasses(resultStatus, passStatus) {
+  const passLower = (passStatus || "").toLowerCase();
+  if (passLower.includes("geçti")) {
+    return "text-emerald-700";
+  }
+  if (passLower.includes("kaldı") || passLower.includes("devamsız")) {
+    return "text-red-700";
+  }
+  if ((resultStatus || "").toLowerCase().includes("sonuçlandırılmadı")) {
+    return "text-amber-700";
+  }
+  return "text-slate-600";
+}
+
+function createCourseCard(course) {
+  const card = document.createElement("article");
+  card.className =
+    "rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300";
+
+  const topRow = document.createElement("div");
+  topRow.className = "flex flex-wrap items-start justify-between gap-3";
+
+  const titleWrap = document.createElement("div");
+  titleWrap.className = "min-w-0 flex-1";
+
+  const metaLine = document.createElement("div");
+  metaLine.className = "flex flex-wrap items-center gap-2";
+
+  const codeBadge = document.createElement("span");
+  codeBadge.className =
+    "rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700";
+  codeBadge.textContent = course.code;
+
+  const branchText = document.createElement("span");
+  branchText.className = "text-xs text-slate-500";
+  branchText.textContent = `Şube ${course.branch}`;
+
+  const statusText = document.createElement("span");
+  statusText.className = `text-xs font-medium ${getStatusClasses(
+    course.resultStatus,
+    course.passStatus
+  )}`;
+  statusText.textContent =
+    course.passStatus && course.passStatus !== "--"
+      ? `${course.resultStatus} · ${course.passStatus}`
+      : course.resultStatus;
+
+  metaLine.append(codeBadge, branchText, statusText);
+
+  const courseName = document.createElement("h3");
+  courseName.className = "mt-1.5 text-base font-semibold text-slate-900";
+  courseName.textContent = course.name;
+
+  titleWrap.append(metaLine, courseName);
+
+  const gradeSummary = document.createElement("div");
+  gradeSummary.className = "flex items-center gap-3 shrink-0";
+
+  const avgBox = document.createElement("div");
+  avgBox.className = "text-right";
+
+  const avgLabel = document.createElement("div");
+  avgLabel.className = "text-[11px] uppercase tracking-wide text-slate-400";
+  avgLabel.textContent = "Ort";
+
+  const avgValue = document.createElement("div");
+  avgValue.className = "text-sm font-semibold text-slate-800";
+  avgValue.textContent = course.average || "--";
+
+  avgBox.append(avgLabel, avgValue);
+
+  const letterBadge = document.createElement("div");
+  letterBadge.className = `flex h-10 min-w-[2.75rem] items-center justify-center rounded-lg border px-2 text-sm font-bold ${getLetterBadgeClasses(
+    course.letterGrade
+  )}`;
+  letterBadge.textContent = course.letterGrade || "--";
+
+  gradeSummary.append(avgBox, letterBadge);
+  topRow.append(titleWrap, gradeSummary);
+
+  const examsRow = document.createElement("div");
+  examsRow.className = "mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3";
+
+  if (course.exams.length === 0) {
+    const emptyExam = document.createElement("span");
+    emptyExam.className = "text-xs text-slate-400";
+    emptyExam.textContent = "Henüz sınav notu girilmedi";
+    examsRow.appendChild(emptyExam);
+  } else {
+    for (const exam of course.exams) {
+      const pill = document.createElement("span");
+      pill.className =
+        "inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700";
+
+      const labelEl = document.createElement("span");
+      labelEl.className = "text-slate-500";
+      labelEl.textContent = `${exam.label}:`;
+
+      const scoreEl = document.createElement("span");
+      scoreEl.className = "font-semibold text-slate-900";
+      scoreEl.textContent = exam.score;
+
+      pill.append(labelEl, scoreEl);
+      examsRow.appendChild(pill);
+    }
+  }
+
+  card.append(topRow, examsRow);
+  return card;
+}
+
+function renderParsedGrades(parsed) {
   gradesFormState = parsed.formState;
 
   els.semesterSelect.innerHTML = "";
@@ -175,20 +305,25 @@ function renderParsedGrades(parsed, finalUrl) {
   els.semesterSelect.disabled = parsed.semesters.length === 0;
 
   els.courseCount.textContent = `${parsed.courses.length} ders`;
-  els.parsedJsonPreview.textContent = JSON.stringify(
-    {
-      selectedSemester: parsed.selectedSemester,
-      semesters: parsed.semesters,
-      courses: parsed.courses,
-    },
-    null,
-    2
-  );
+  els.coursesList.innerHTML = "";
+
+  if (parsed.courses.length === 0) {
+    const emptyBox = document.createElement("div");
+    emptyBox.className =
+      "rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500";
+    emptyBox.textContent = "Bu dönem için listelenecek ders bulunamadı.";
+    els.coursesList.appendChild(emptyBox);
+    return;
+  }
+
+  for (const course of parsed.courses) {
+    els.coursesList.appendChild(createCourseCard(course));
+  }
 }
 
 async function fetchAndRenderGrades({ semesterValue = null } = {}) {
   clearStatus();
-  els.semesterSelect.disabled = true;
+  setGradesLoading(true);
 
   try {
     let result;
@@ -229,16 +364,17 @@ async function fetchAndRenderGrades({ semesterValue = null } = {}) {
 
     const parsed = parseGradesHtml(html);
     if (!parsed.hasTable) {
-      showStatus("Not tablosu (#grd_not_listesi) sayfada bulunamadı.");
+      showStatus("Not tablosu sayfada bulunamadı.");
     }
 
     els.loginSection.classList.add("hidden");
-    els.sessionSection.classList.remove("hidden");
+    els.gradesSection.classList.remove("hidden");
     els.logoutBtn.classList.remove("hidden");
-    renderParsedGrades(parsed, result.finalUrl);
+    renderParsedGrades(parsed);
   } catch (err) {
     showStatus(`Notlar çekilirken hata oluştu: ${err.message}`);
-    els.semesterSelect.disabled = false;
+  } finally {
+    setGradesLoading(false);
   }
 }
 
@@ -255,7 +391,7 @@ els.loginForm.addEventListener("submit", async (event) => {
     return;
   }
 
-  setLoading(true);
+  setLoginLoading(true);
   try {
     const formData = new URLSearchParams({
       __EVENTTARGET: "btnLogin",
@@ -297,7 +433,7 @@ els.loginForm.addEventListener("submit", async (event) => {
   } catch (err) {
     showError(err.message || "Giriş isteği sırasında hata oluştu.");
   } finally {
-    setLoading(false);
+    setLoginLoading(false);
   }
 });
 
