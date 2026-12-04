@@ -1,0 +1,45 @@
+# Geliştirme Süreci ve Teknik Kayıtlar (`samu-obs-lite`)
+
+Bu doküman, `samu-obs-lite` projesinin her geliştirme adımını, keşfedilen teknik detayları ve doğrulama sonuçlarını adım adım kaydetmek için tutulmaktadır.
+
+---
+
+## Adım 1: OBS HTTP ve HTML Yapısının İncelenmesi (Keşif)
+
+**Amaç:** `obs.samsun.edu.tr` giriş akışının gerçek endpoint'lerini, form alanlarını, çerez/oturum mekanizmasını ve güvenlik sorusunun yapısını doğrulamak.
+
+**Bulgular:**
+- **Ana Sayfa (`https://obs.samsun.edu.tr`):** Proliz tabanlı ASP.NET WebForms arayüzü. Öğrenci girişi doğrudan `https://obs.samsun.edu.tr/oibs/std/login.aspx` adresine yönlendiriyor.
+- **Öğrenci Giriş Sayfası (`GET /oibs/std/login.aspx`):**
+  - Sunucunun set ettiği çerezler:
+    - `ASP.NET_SessionId` (`HttpOnly; SameSite=Lax`)
+    - `__RequestVerificationToken_L29pYnM1` (`HttpOnly`)
+  - `<form method="post" action="./login.aspx" id="form1">` içinde yer alan zorunlu gizli alanlar:
+    - `__VIEWSTATE`
+    - `__VIEWSTATEGENERATOR`
+    - `__RequestVerificationToken`
+    - ASP.NET postback alanları: `__EVENTTARGET` (`btnLogin`), `__EVENTARGUMENT` (`""`)
+  - Kullanıcı giriş alanları:
+    - `txtParamT01`: Kullanıcı Adı (Öğrenci No / T.C.)
+    - `txtParamT02`: Şifre
+    - `txtParamT1`: Gizli şifre alanı (`btnDoTxtClassOp` -> `strnew('txtParamT02', 'txtParamT1')` çağrısı ile `txtParamT02` değeri buraya kopyalanıyor)
+    - `txtSecCode`: Güvenlik sorusu (toplama işlemi) cevabı
+    - `txt_scrWidth`, `txt_scrHeight`: Ekran boyut alanları
+- **Güvenlik Sorusu (CAPTCHA):**
+  - Sayfada `<img id="imgCaptchaImg" src="../captcha/CaptchaImg.aspx" />` üzerinden `https://obs.samsun.edu.tr/oibs/captcha/CaptchaImg.aspx` adresinden `image/jpeg` formatında çekiliyor.
+  - Doğru oturum doğrulaması için `CaptchaImg.aspx` isteğinin `login.aspx` ile alınan `ASP.NET_SessionId` çerezini taşıması gerekiyor.
+  - Güvenlik sorusu otomatik olarak çözülmeyecek/atlanmayacak; görsel doğrudan kullanıcı arayüzünde gösterilip kullanıcının manuel girişiyle gönderilecek.
+
+---
+
+## Adım 2: Repo İskeleti ve Wrangler CLI Kurulumu
+
+**Amaç:** Proje klasör yapısını oluşturmak, süreç dokümantasyonunu başlatmak ve Cloudflare Worker dağıtımı için `wrangler` CLI aracını kurmak.
+
+**Yapılanlar:**
+- `.gitignore`, `README.md`, `docs/PROCESS.md` oluşturuldu.
+- Statik ön yüz iskeleti (`index.html`, `app.js`, `parser.js`) Tailwind CSS CDN bağlantısıyla oluşturuldu.
+- `worker/package.json` tanımlandı ve `npm --prefix worker install` ile `wrangler` (`4.171.0`) kuruldu.
+- `npx --prefix worker wrangler --version` ile kurulum doğrulandı.
+
+**Durum:** Lokal commit için hazır; kullanıcı doğrulaması sonrası `origin/main` dalına pushlanacak.
