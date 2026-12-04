@@ -1,11 +1,14 @@
+import { parseGradesHtml } from "./parser.js";
+
 const WORKER_BASE_URL = "https://samu-obs-lite-proxy.berkevnl.workers.dev";
 const OBS_ORIGIN = "https://obs.samsun.edu.tr";
 const LOGIN_PATH = "/oibs/std/login.aspx";
 const CAPTCHA_PATH = "/oibs/captcha/CaptchaImg.aspx";
+const GRADES_PATH = "/oibs/std/not_listesi_op.aspx";
 
 const STORAGE_KEYS = {
   cookies: "obs_cookies",
-  lastUrl: "obs_last_url",
+  authenticated: "obs_authenticated",
 };
 
 const els = {
@@ -21,12 +24,10 @@ const els = {
   captchaCode: document.getElementById("captcha-code"),
   refreshCaptchaBtn: document.getElementById("refresh-captcha-btn"),
   sessionUrl: document.getElementById("session-url"),
-  discoveredLinks: document.getElementById("discovered-links"),
-  fetchPathForm: document.getElementById("fetch-path-form"),
-  manualPath: document.getElementById("manual-path"),
-  fetchedMeta: document.getElementById("fetched-meta"),
-  rawHtmlPreview: document.getElementById("raw-html-preview"),
-  copyHtmlBtn: document.getElementById("copy-html-btn"),
+  semesterSelect: document.getElementById("semester-select"),
+  statusBanner: document.getElementById("status-banner"),
+  courseCount: document.getElementById("course-count"),
+  parsedJsonPreview: document.getElementById("parsed-json-preview"),
 };
 
 let loginHiddenTokens = {
@@ -34,8 +35,8 @@ let loginHiddenTokens = {
   viewStateGenerator: "",
   requestVerificationToken: "",
 };
+let gradesFormState = null;
 let captchaObjectUrl = null;
-let lastFetchedHtml = "";
 
 function getStoredCookies() {
   return sessionStorage.getItem(STORAGE_KEYS.cookies) || "";
@@ -49,8 +50,8 @@ function setStoredCookies(cookieStr) {
 
 function clearSession() {
   sessionStorage.removeItem(STORAGE_KEYS.cookies);
-  sessionStorage.removeItem(STORAGE_KEYS.lastUrl);
-  lastFetchedHtml = "";
+  sessionStorage.removeItem(STORAGE_KEYS.authenticated);
+  gradesFormState = null;
 }
 
 function showError(message) {
@@ -63,9 +64,19 @@ function clearError() {
   els.loginError.classList.add("hidden");
 }
 
-function setLoading(isLoading, label = "Giriş Yap") {
+function showStatus(message) {
+  els.statusBanner.textContent = message;
+  els.statusBanner.classList.remove("hidden");
+}
+
+function clearStatus() {
+  els.statusBanner.textContent = "";
+  els.statusBanner.classList.add("hidden");
+}
+
+function setLoading(isLoading) {
   els.loginSubmitBtn.disabled = isLoading;
-  els.loginSubmitBtn.textContent = isLoading ? "İşleniyor..." : label;
+  els.loginSubmitBtn.textContent = isLoading ? "İşleniyor..." : "Giriş Yap";
 }
 
 async function obsFetch(path, { method = "GET", body = null, headers = {}, refererPath = LOGIN_PATH } = {}) {
@@ -149,105 +160,85 @@ async function initLoginPage() {
   }
 }
 
-function extractNavigationTargets(doc, basePath) {
-  const targets = [];
-  const seen = new Set();
-
-  const addTarget = (label, path) => {
-    if (!path || path.startsWith("javascript:") || path === "#") return;
-    let normalized = path;
-    try {
-      const resolved = new URL(path, `${OBS_ORIGIN}${basePath}`);
-      if (resolved.origin !== OBS_ORIGIN) return;
-      normalized = resolved.pathname + resolved.search;
-    } catch {
-      return;
-    }
-    if (seen.has(normalized)) return;
-    seen.add(normalized);
-    targets.push({ label: label || normalized, path: normalized });
-  };
-
-  for (const frame of doc.querySelectorAll("iframe[src]")) {
-    addTarget(`iframe: ${frame.id || "içerik"}`, frame.getAttribute("src"));
-  }
-
-  for (const link of doc.querySelectorAll("a[href]")) {
-    const text = link.textContent.replace(/\s+/g, " ").trim();
-    const href = link.getAttribute("href");
-    addTarget(text, href);
-  }
-
-  for (const el of doc.querySelectorAll("[onclick]")) {
-    const onclick = el.getAttribute("onclick") || "";
-    const match = onclick.match(/['"]([^'"]*\.aspx[^'"]*)['"]/i);
-    if (match) {
-      const text = el.textContent.replace(/\s+/g, " ").trim();
-      addTarget(text, match[1]);
-    }
-  }
-
-  return targets;
-}
-
-function renderFetchedPage(html, finalUrl) {
-  lastFetchedHtml = html;
-  const doc = parseHtml(html);
+function renderParsedGrades(parsed, finalUrl) {
   els.sessionUrl.textContent = finalUrl;
+  gradesFormState = parsed.formState;
 
-  const tables = doc.querySelectorAll("table").length;
-  els.fetchedMeta.textContent = `Yol: ${finalUrl} | Boyut: ${html.length} karakter | Tablo sayısı: ${tables}`;
-  els.rawHtmlPreview.textContent = html;
-
-  const targets = extractNavigationTargets(doc, finalUrl);
-  els.discoveredLinks.innerHTML = "";
-
-  if (targets.length === 0) {
-    const li = document.createElement("li");
-    li.className = "text-xs text-slate-500";
-    li.textContent = "Sayfada ek .aspx/iframe bağlantısı bulunamadı.";
-    els.discoveredLinks.appendChild(li);
-    return;
+  els.semesterSelect.innerHTML = "";
+  for (const sem of parsed.semesters) {
+    const opt = document.createElement("option");
+    opt.value = sem.value;
+    opt.textContent = sem.label;
+    opt.selected = sem.value === parsed.selectedSemester;
+    els.semesterSelect.appendChild(opt);
   }
+  els.semesterSelect.disabled = parsed.semesters.length === 0;
 
-  for (const item of targets) {
-    const li = document.createElement("li");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className =
-      "w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs hover:border-slate-400 hover:bg-slate-100";
-    btn.innerHTML = `<div class="font-medium text-slate-800 truncate"></div><div class="font-mono text-[11px] text-slate-500 truncate"></div>`;
-    btn.children[0].textContent = item.label;
-    btn.children[1].textContent = item.path;
-    btn.addEventListener("click", () => loadAuthenticatedPage(item.path, finalUrl));
-    li.appendChild(btn);
-    els.discoveredLinks.appendChild(li);
-  }
+  els.courseCount.textContent = `${parsed.courses.length} ders`;
+  els.parsedJsonPreview.textContent = JSON.stringify(
+    {
+      selectedSemester: parsed.selectedSemester,
+      semesters: parsed.semesters,
+      courses: parsed.courses,
+    },
+    null,
+    2
+  );
 }
 
-async function loadAuthenticatedPage(path, refererPath = LOGIN_PATH) {
+async function fetchAndRenderGrades({ semesterValue = null } = {}) {
+  clearStatus();
+  els.semesterSelect.disabled = true;
+
   try {
-    const { response, finalUrl } = await obsFetch(path, {
-      method: "GET",
-      refererPath,
-    });
-    const html = await response.text();
+    let result;
+    if (semesterValue && gradesFormState) {
+      const formData = new URLSearchParams({
+        __EVENTTARGET: "cmbDonemler",
+        __EVENTARGUMENT: "",
+        __LASTFOCUS: "",
+        tabTAB_ClientState: gradesFormState.tabState,
+        __VIEWSTATE: gradesFormState.viewState,
+        __VIEWSTATEGENERATOR: gradesFormState.viewStateGenerator,
+        __VIEWSTATEENCRYPTED: gradesFormState.viewStateEncrypted,
+        cmbDonemler: semesterValue,
+      });
+
+      result = await obsFetch(GRADES_PATH, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: formData.toString(),
+        refererPath: GRADES_PATH,
+      });
+    } else {
+      result = await obsFetch(GRADES_PATH, {
+        method: "GET",
+        refererPath: "/oibs/std/index.aspx",
+      });
+    }
+
+    const html = await result.response.text();
     const doc = parseHtml(html);
 
-    if (isLoginPage(doc, finalUrl)) {
+    if (isLoginPage(doc, result.finalUrl)) {
       clearSession();
       await initLoginPage();
       showError("Oturum süresi doldu, lütfen tekrar giriş yapın.");
       return;
     }
 
-    sessionStorage.setItem(STORAGE_KEYS.lastUrl, finalUrl);
+    const parsed = parseGradesHtml(html);
+    if (!parsed.hasTable) {
+      showStatus("Not tablosu (#grd_not_listesi) sayfada bulunamadı.");
+    }
+
     els.loginSection.classList.add("hidden");
     els.sessionSection.classList.remove("hidden");
     els.logoutBtn.classList.remove("hidden");
-    renderFetchedPage(html, finalUrl);
+    renderParsedGrades(parsed, result.finalUrl);
   } catch (err) {
-    els.fetchedMeta.textContent = `Hata: ${err.message}`;
+    showStatus(`Notlar çekilirken hata oluştu: ${err.message}`);
+    els.semesterSelect.disabled = false;
   }
 }
 
@@ -301,16 +292,19 @@ els.loginForm.addEventListener("submit", async (event) => {
 
     els.password.value = "";
     els.captchaCode.value = "";
-    sessionStorage.setItem(STORAGE_KEYS.lastUrl, finalUrl);
-    els.loginSection.classList.add("hidden");
-    els.sessionSection.classList.remove("hidden");
-    els.logoutBtn.classList.remove("hidden");
-    renderFetchedPage(html, finalUrl);
+    sessionStorage.setItem(STORAGE_KEYS.authenticated, "1");
+    await fetchAndRenderGrades();
   } catch (err) {
     showError(err.message || "Giriş isteği sırasında hata oluştu.");
   } finally {
     setLoading(false);
   }
+});
+
+els.semesterSelect.addEventListener("change", async (event) => {
+  const selectedValue = event.target.value;
+  if (!selectedValue) return;
+  await fetchAndRenderGrades({ semesterValue: selectedValue });
 });
 
 els.refreshCaptchaBtn.addEventListener("click", async () => {
@@ -327,30 +321,12 @@ els.logoutBtn.addEventListener("click", async () => {
   await initLoginPage();
 });
 
-els.fetchPathForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const path = els.manualPath.value.trim();
-  if (!path) return;
-  const normalized = path.startsWith("/") ? path : `/${path}`;
-  await loadAuthenticatedPage(normalized, sessionStorage.getItem(STORAGE_KEYS.lastUrl) || LOGIN_PATH);
-});
-
-els.copyHtmlBtn.addEventListener("click", async () => {
-  if (!lastFetchedHtml) return;
-  await navigator.clipboard.writeText(lastFetchedHtml);
-  const prev = els.copyHtmlBtn.textContent;
-  els.copyHtmlBtn.textContent = "Kopyalandı";
-  setTimeout(() => {
-    els.copyHtmlBtn.textContent = prev;
-  }, 1500);
-});
-
 async function bootstrap() {
   const existingCookies = getStoredCookies();
-  const lastUrl = sessionStorage.getItem(STORAGE_KEYS.lastUrl);
+  const isAuth = sessionStorage.getItem(STORAGE_KEYS.authenticated) === "1";
 
-  if (existingCookies && lastUrl) {
-    await loadAuthenticatedPage(lastUrl, LOGIN_PATH);
+  if (existingCookies && isAuth) {
+    await fetchAndRenderGrades();
   } else {
     clearSession();
     await initLoginPage();

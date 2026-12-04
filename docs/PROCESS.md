@@ -76,4 +76,19 @@ Bu doküman, `samu-obs-lite` projesinin her geliştirme adımını, keşfedilen 
   - Giriş başarılıysa oturum çerezleri (`obs_cookies`) ve son yol (`obs_last_url`) yalnızca `sessionStorage`'da saklanır; giriş sonrası sayfadan menü linkleri ve `iframe` yolları çıkarılır.
   - Hatalı giriş durumunda `#lblSonuclar` mesajı gösterilir, tokenlar ve güvenlik kodu görseli yenilenir.
 
-**Durum:** Lokal commit için hazır; kullanıcının gerçek OBS hesabı ile giriş & menü/not sayfası keşif testi bekleniyor.
+**Durum:** Giriş akışı ve `/oibs/std/not_listesi_op.aspx` keşfi doğrulandı; `d055ae4` commit'i `origin/main` dalına pushlandı.
+
+---
+
+## Adım 5: `DOMParser` ile Not Verilerinin Ayıklanması (`parser.js`)
+
+**Amaç:** `/oibs/std/not_listesi_op.aspx` sayfasından dönen HTML içindeki dönem seçeneklerini (`#cmbDonemler`) ve not tablosunu (`#grd_not_listesi`) tarayıcıdaki `DOMParser` ile yapılandırılmış JSON formatına dönüştürmek.
+
+**Yapılanlar:**
+- [parser.js](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/parser.js) yazıldı:
+  - `#grd_not_listesi` satırlarından şube (`branch`), ders kodu (`code`), ders adı (`name`), sonuç durumu (`resultStatus`), sınav notları (`exams`: `[{ label, score }]`), ortalama (`average`), harf notu (`letterGrade`) ve geçme durumu (`passStatus`) ayıklanıyor.
+  - `#cmbDonemler` seçenekleri ve dönem değiştirme için gereken ASP.NET form durum alanları (`__VIEWSTATE`, `__VIEWSTATEGENERATOR`, `__VIEWSTATEENCRYPTED`, `tabTAB_ClientState`) okunuyor.
+- [app.js](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/app.js) ve [index.html](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/index.html) güncellendi: Giriş sonrası doğrudan `/oibs/std/not_listesi_op.aspx` çekilip dönem seçici + ayıklanmış JSON çıktısı ekranda gösteriliyor.
+- **Not:** `not_listesi_op.aspx` HTML'inde AKTS ve GANO alanları yer almıyor; ilk fazda buradaki tüm not verilerini gösterip AKTS/GANO için gerekiyorsa sonraki adımda transkript/özet sayfası incelenecek.
+
+**Durum:** Lokal commit için hazır; kullanıcının not parse ve dönem değiştirme testi bekleniyor.
