@@ -118,4 +118,10 @@ Bu doküman, `samu-obs-lite` projesinin her geliştirme adımını, keşfedilen 
   - Giriş sonrasında `#category-hub` açılıyor; **Not Listesi** kartına tıklanınca `/oibs/std/not_listesi_op.aspx` yükleniyor ve `"← Kategoriler"` butonuyla ana kategori ekranına dönülebiliyor.
   - Diğer kategorilerin yol ve HTML yapısını kolayca alıp paylaşabilmek için kategori ekranının altına açılır/kapanır **"Yeni Sayfa Keşfet"** paneli eklendi.
 
-**Durum:** Lokal commit için hazır; kullanıcının kategori akışını test etmesi ve eklenecek diğer kategorilerin yol/HTML bilgilerini paylaşması bekleniyor.
+**Durum:** Kategori merkezi doğrulandı; `3cceeb4` commit'i `origin/main` dalına pushlandı.
+
+**Eklenen Modül — Alınan Dersler (`/oibs/std/ogr_alinan_dersler.aspx`):**
+- [parser.js](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/parser.js) içine `parseEnrolledCoursesHtml` eklendi (`code`, `name`, `branch`, `credit`, `akts`, `tu`, `instructor`, `program`, `grade` ve dönem özeti `totalCourses`, `totalCredits`, `totalAkts`, `gradedCourses`).
+- [app.js](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/app.js) içinde ortak kategori kayıt yapısı (`CATEGORIES`) ve ortak dönem değiştirme akışı kuruldu; [index.html](file:///C:/Users/berke/Desktop/Okul/Repositories/samu-obs-lite/index.html) kategori merkezine **Alınan Dersler** kartı eklendi.
+
+**Durum:** Lokal commit için hazır; kullanıcının **Alınan Dersler** testi ve sıradaki kategorinin yol/HTML paylaşımı bekleniyor.

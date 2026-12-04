@@ -117,9 +117,9 @@
 
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <button
-            id="open-grades-btn"
+            data-category="grades"
             type="button"
-            class="flex flex-col items-start rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-slate-400 hover:shadow"
+            class="category-card flex flex-col items-start rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-slate-400 hover:shadow"
           >
             <span class="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-medium text-white">
               Aktif
@@ -129,12 +129,26 @@
               Dönem dersleri, vize/final sınav notları, ortalama ve harf notları.
             </p>
           </button>
+
+          <button
+            data-category="enrolled"
+            type="button"
+            class="category-card flex flex-col items-start rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-slate-400 hover:shadow"
+          >
+            <span class="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-medium text-white">
+              Aktif
+            </span>
+            <h3 class="mt-3 text-base font-semibold text-slate-900">Alınan Dersler</h3>
+            <p class="mt-1 text-xs text-slate-500">
+              Kayıtlı dersler, kredi, AKTS, T+U, öğretim elemanı ve program özeti.
+            </p>
+          </button>
         </div>
 
         <!-- Yeni Kategoriler İçin Sayfa & HTML Keşif Aracı -->
         <details class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <summary class="cursor-pointer text-sm font-semibold text-slate-800">
-            Yeni Sayfa Keşfet (Alınan Dersler, Devamsızlık vb. entegrasyonu için)
+            Yeni Sayfa Keşfet (Devamsızlık vb. entegrasyonu için)
           </summary>
           <p class="mt-2 text-xs text-slate-500">
             Menüden sayfa yolunu çekip HTML çıktısını kopyalayabilirsiniz.
@@ -176,8 +190,8 @@
         </details>
       </div>
 
-      <!-- Not Listesi Görünümü -->
-      <div id="grades-view" class="hidden space-y-5">
+      <!-- Ortak Kategori İçerik Görünümü -->
+      <div id="module-view" class="hidden space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div class="flex flex-wrap items-center gap-3">
             <button
@@ -187,16 +201,14 @@
             >
               ← Kategoriler
             </button>
-            <h2 class="text-base font-semibold text-slate-800">Not Listesi</h2>
+            <h2 id="module-title" class="text-base font-semibold text-slate-800"></h2>
             <span
-              id="course-count"
+              id="module-count"
               class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700"
-            >
-              0 ders
-            </span>
+            ></span>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div id="semester-wrap" class="flex items-center gap-2">
             <label for="semester-select" class="text-sm font-medium text-slate-600">Dönem:</label>
             <select
               id="semester-select"
@@ -211,13 +223,13 @@
         ></div>
 
         <div
-          id="grades-loading"
+          id="module-loading"
           class="hidden rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500"
         >
-          Notlar yükleniyor...
+          Veriler yükleniyor...
         </div>
 
-        <div id="courses-list" class="grid gap-3"></div>
+        <div id="module-content" class="space-y-4"></div>
       </div>
     </section>
   </main>

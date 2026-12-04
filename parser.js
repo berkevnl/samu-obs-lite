@@ -33,26 +33,29 @@ function parseSemesters(doc) {
 }
 
 function parseFormState(doc) {
-  const val = (selector) => doc.querySelector(selector)?.value || "";
-  return {
-    viewState: val('input[name="__VIEWSTATE"]'),
-    viewStateGenerator: val('input[name="__VIEWSTATEGENERATOR"]'),
-    viewStateEncrypted: val('input[name="__VIEWSTATEENCRYPTED"]'),
-    tabState: val('input[name="tabTAB_ClientState"]'),
-  };
+  const fields = {};
+  for (const input of doc.querySelectorAll('form input[type="hidden"][name]')) {
+    fields[input.name] = input.value || "";
+  }
+  return fields;
 }
 
-export function parseGradesHtml(htmlText) {
+function parseBasePage(htmlText) {
   const doc = new DOMParser().parseFromString(htmlText, "text/html");
   const semesters = parseSemesters(doc);
   const selectedSemester =
     semesters.find((s) => s.selected)?.value || semesters[0]?.value || "";
   const formState = parseFormState(doc);
+  return { doc, semesters, selectedSemester, formState };
+}
 
+export function parseGradesHtml(htmlText) {
+  const { doc, semesters, selectedSemester, formState } = parseBasePage(htmlText);
   const table = doc.querySelector("#grd_not_listesi");
+
   if (!table) {
     return {
-      hasTable: false,
+      hasData: false,
       semesters,
       selectedSemester,
       formState,
@@ -79,10 +82,78 @@ export function parseGradesHtml(htmlText) {
   }
 
   return {
-    hasTable: true,
+    hasData: true,
     semesters,
     selectedSemester,
     formState,
+    courses,
+  };
+}
+
+export function parseEnrolledCoursesHtml(htmlText) {
+  const { doc, semesters, selectedSemester, formState } = parseBasePage(htmlText);
+  const container = doc.querySelector("#coursesContainer");
+
+  if (!container) {
+    return {
+      hasData: false,
+      semesters,
+      selectedSemester,
+      formState,
+      summary: { totalCourses: 0, totalCredits: 0, totalAkts: 0, gradedCourses: 0 },
+      courses: [],
+    };
+  }
+
+  const courses = [];
+  let totalCredits = 0;
+  let totalAkts = 0;
+  let gradedCourses = 0;
+
+  for (const card of container.querySelectorAll(".course-card-item")) {
+    const details = {};
+    for (const item of card.querySelectorAll(".course-details .detail-item")) {
+      const label = cleanText(item.querySelector(".detail-label")?.textContent)
+        .replace(":", "")
+        .toLowerCase();
+      const value = cleanText(item.querySelector(".detail-value")?.textContent);
+      if (label) details[label] = value;
+    }
+
+    const creditNum = parseInt(details["kredi"], 10) || 0;
+    const aktsNum = parseInt(details["akts"], 10) || 0;
+    const grade = cleanText(card.querySelector(".grade-badge")?.textContent) || "--";
+
+    totalCredits += creditNum;
+    totalAkts += aktsNum;
+    if (grade && grade !== "--") {
+      gradedCourses += 1;
+    }
+
+    courses.push({
+      code: cleanText(card.querySelector(".course-code")?.textContent),
+      name: cleanText(card.querySelector(".course-name")?.textContent),
+      branch: details["şube"] || "",
+      credit: details["kredi"] || "--",
+      akts: details["akts"] || "--",
+      tu: details["t+u"] || "--",
+      instructor: cleanText(card.querySelector(".instructor-name")?.textContent),
+      program: cleanText(card.querySelector(".program-name")?.textContent),
+      grade,
+    });
+  }
+
+  return {
+    hasData: true,
+    semesters,
+    selectedSemester,
+    formState,
+    summary: {
+      totalCourses: courses.length,
+      totalCredits,
+      totalAkts,
+      gradedCourses,
+    },
     courses,
   };
 }
