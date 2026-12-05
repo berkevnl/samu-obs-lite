@@ -102,6 +102,10 @@ function updateLangButtons() {
 
 function renderOverview() {
   els.welcomeName.textContent = dashboardOverview.name || t("Öğrenci");
+  // Öğrenci numarası etiketi seçili dile göre yazılır.
+  const number = dashboardOverview.studentNumber || "";
+  els.studentNumber.textContent = number ? `${t("Öğrenci Numarası")}: ${number}` : "";
+  els.studentNumber.classList.toggle("hidden", !number);
   const fields = [
     [els.overviewAgno, "agno"],
     [els.overviewRegistration, "registrationDate"],
@@ -144,8 +148,6 @@ async function setProfilePhoto(src) {
 function updateDashboardOverview(html) {
   const overview = parseStudentOverviewHtml(html);
   const name = overview.name || t("Öğrenci");
-  els.studentNumber.textContent = overview.studentNumber || "";
-  els.studentNumber.classList.toggle("hidden", !overview.studentNumber);
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("tr-TR");
   els.profileFallback.textContent = initials || "Ö";
   void setProfilePhoto(overview.photoSrc);
