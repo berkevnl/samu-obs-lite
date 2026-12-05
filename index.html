@@ -52,20 +52,24 @@
         radial-gradient(900px 640px at 92% 96%, #e2f3ef 0%, transparent 62%),
         linear-gradient(180deg, #f7f9fc 0%, #eef3f8 100%); }
     #bg-fx .cursor-pattern {
-      position: absolute; left: 50%; top: 50%; width: 80rem; height: 64rem;
-      margin: -32rem 0 0 -40rem; opacity: .5; will-change: transform;
+      position: absolute; left: -10vw; top: -10vh; width: 120vw; height: 120vh;
+      opacity: .5; animation: bg-drift 70s ease-in-out infinite alternate;
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480' viewBox='0 0 480 480'%3E%3Cg fill='none' stroke='%231e3a5f' stroke-width='1.2'%3E%3Cpath%20d=%27M0%2040%20C120%20-30%20200%20110%20240%2040%20S360%20-30%20480%2040%27/%3E%3Cpath%20d=%27M0%20120%20C120%2050%20200%20190%20240%20120%20S360%2050%20480%20120%27/%3E%3Cpath%20d=%27M0%20200%20C120%20130%20200%20270%20240%20200%20S360%20130%20480%20200%27/%3E%3Cpath%20d=%27M0%20280%20C120%20210%20200%20350%20240%20280%20S360%20210%20480%20280%27/%3E%3Cpath%20d=%27M0%20360%20C120%20290%20200%20430%20240%20360%20S360%20290%20480%20360%27/%3E%3Cpath%20d=%27M0%20440%20C120%20370%20200%20510%20240%20440%20S360%20370%20480%20440%27/%3E%3C/g%3E%3C/svg%3E");
       background-size: 480px 480px;
-      -webkit-mask-image: radial-gradient(ellipse 40rem 30rem at center, #000 10%, transparent 100%);
-              mask-image: radial-gradient(ellipse 40rem 30rem at center, #000 10%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, #000 25%, transparent 100%);
+              mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, #000 25%, transparent 100%);
     }
-    #bg-fx .orb { position: absolute; border-radius: 9999px; filter: blur(90px); opacity: .35; will-change: transform; }
+    #bg-fx .orb { position: absolute; border-radius: 9999px; filter: blur(90px); opacity: .35; animation: orb-float 48s ease-in-out infinite alternate; }
     #bg-fx .orb-1 { width: 46vmax; height: 46vmax; left: -14vmax; top: -16vmax; background: #cfe0f5; }
     #bg-fx .orb-2 { width: 38vmax; height: 38vmax; right: -12vmax; top: 18vh; background: #d2efe9; }
     #bg-fx .orb-3 { width: 30vmax; height: 30vmax; left: 36vw; bottom: -18vmax; background: #e3e0f7; }
-    #bg-fx .cursor-glow { position: absolute; left: 50%; top: 50%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%; background: radial-gradient(circle at center, rgba(30, 58, 95, .12) 0%, rgba(56, 189, 248, .06) 40%, transparent 70%); will-change: transform; }
+    #bg-fx .cursor-glow { position: absolute; left: 50%; top: 50%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%; background: radial-gradient(circle at center, rgba(30, 58, 95, .12) 0%, rgba(56, 189, 248, .06) 40%, transparent 70%); }
+
+    @keyframes bg-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-40px, -24px, 0); } }
+    @keyframes orb-float { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(28px, 18px, 0); } }
 
     @media (prefers-reduced-motion: reduce) {
+      #bg-fx * { animation: none !important; }
       *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
     }
 
@@ -526,46 +530,6 @@
     </section>
   </main>
 
-  <script>
-    // Fare hareketine yumuşak tepki veren arka plan (hareket azaltma tercihinde kapalı)
-    (() => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const orbs = Array.from(document.querySelectorAll("#bg-fx .orb"));
-      const pattern = document.querySelector("#bg-fx .cursor-pattern");
-      const glow = document.querySelector("#bg-fx .cursor-glow");
-      const depth = [78, 52, 34];
-      // Hedef ve mevcut konum piksel cinsinden; imleç her yönde aynı hız ve gecikmeyle takip edilir.
-      let targetX = window.innerWidth / 2, targetY = window.innerHeight / 2;
-      let x = targetX, y = targetY, frame = 0;
-
-      const render = () => {
-        x += (targetX - x) * 0.12;
-        y += (targetY - y) * 0.12;
-        const w = window.innerWidth, h = window.innerHeight;
-        // Desen ve parıltı merkezi doğrudan imlecin altında olur (merkez kaydırması kadar).
-        const followX = (x - w / 2).toFixed(1);
-        const followY = (y - h / 2).toFixed(1);
-        const followTransform = `translate3d(${followX}px, ${followY}px, 0)`;
-        pattern.style.transform = followTransform;
-        glow.style.transform = followTransform;
-        // Dekoratif daireler, imleçle ters yönde hafif paralaks yapar.
-        const nx = x / w - 0.5, ny = y / h - 0.5;
-        orbs.forEach((orb, i) => {
-          const dir = i % 2 ? -1 : 1;
-          orb.style.transform = `translate3d(${(nx * depth[i] * dir).toFixed(2)}px, ${(ny * depth[i]).toFixed(2)}px, 0)`;
-        });
-        const settled = Math.abs(targetX - x) < 0.05 && Math.abs(targetY - y) < 0.05;
-        frame = settled ? 0 : requestAnimationFrame(render);
-      };
-
-      window.addEventListener("pointermove", (event) => {
-        if (event.pointerType === "touch") return;
-        targetX = event.clientX;
-        targetY = event.clientY;
-        if (!frame) frame = requestAnimationFrame(render);
-      }, { passive: true });
-    })();
-  </script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
