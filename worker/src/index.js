@@ -101,11 +101,9 @@ export default {
     }
 
     const cookieJar = parseCookieHeader(request.headers.get("X-OBS-Cookie"));
-    const bodyBuffer =
-      request.method === "POST" ? await request.arrayBuffer() : null;
 
     let method = request.method;
-    let payload = bodyBuffer;
+    let payload = request.body;
     const contentType = request.headers.get("Content-Type");
     const referer = sanitizeReferer(request.headers.get("X-OBS-Referer"));
 
@@ -136,6 +134,7 @@ export default {
         headers: upstreamHeaders,
         body: method === "POST" ? payload : undefined,
         redirect: "manual",
+        cf: { cacheTtl: 0, cacheEverything: false },
       });
 
       mergeSetCookies(cookieJar, upstreamRes.headers);
@@ -155,6 +154,13 @@ export default {
       );
       if (nextUrl.origin !== TARGET_ORIGIN) {
         return new Response("Blocked external redirect", {
+          status: 502,
+          headers: corsHeaders,
+        });
+      }
+
+      if ((upstreamRes.status === 307 || upstreamRes.status === 308) && method === "POST") {
+        return new Response("Cannot replay streamed request body after 307/308 redirect", {
           status: 502,
           headers: corsHeaders,
         });
