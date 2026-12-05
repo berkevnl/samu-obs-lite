@@ -18,8 +18,6 @@ Giriş yaptıktan sonra ana sayfada kişisel özet (AGNO, kayıt tarihi, aktif d
   - **Sınav Takvimi** ve **Akademik Takvim.**
 - **Bilgiler ve iletişim**
   - **Duyurular**, **Danışman Bilgileri** ve **Staj Bilgileri.**
-- **Geliştirici aracı:** Menüdeki bir sayfanın yolunu girip ham HTML çıktısını görebilir ve kopyalayabilirsiniz.
-
 Arayüz Türkçe ve İngilizce dillerinde çalışır. Açık ve koyu tema desteklenir.
 
 ## Gizlilik ve veri

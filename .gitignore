@@ -3,5 +3,6 @@ node_modules/
 .dev.vars
 .env
 *.log
+/dev-tools/
 .DS_Store
 Thumbs.db
