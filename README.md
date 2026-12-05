@@ -45,16 +45,9 @@ Ek özellikler:
 
 ## Nasıl çalışır
 
-```mermaid
-flowchart LR
-    A["**Tarayıcı**<br/>Arayüz ve sayfa ayrıştırma"]
-    B["**Cloudflare Worker**<br/>Durumsuz proxy"]
-    C["**Üniversite portalı**<br/>OBS"]
-    A -- "1. istek" --> B
-    B -- "2. istek" --> C
-    C -- "3. HTML yanıt" --> B
-    B -- "4. yanıt" --> A
-```
+<p align="center">
+  <img src="docs/architecture.svg" alt="Tarayıcı, Cloudflare Worker ve üniversite portalı arasındaki istek ve yanıt akışı" width="100%">
+</p>
 
 Veriler sunucuda saklanmaz. Worker yalnızca iletir, arayüz gelen sayfaları tarayıcıda ayrıştırıp gösterir.
 

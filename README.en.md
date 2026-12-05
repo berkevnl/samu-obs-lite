@@ -45,16 +45,9 @@ Additional features:
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A["**Browser**<br/>UI and page parsing"]
-    B["**Cloudflare Worker**<br/>Stateless proxy"]
-    C["**University portal**<br/>OBS"]
-    A -- "1. request" --> B
-    B -- "2. request" --> C
-    C -- "3. HTML response" --> B
-    B -- "4. response" --> A
-```
+<p align="center">
+  <img src="docs/architecture.en.svg" alt="Request and response flow between the browser, the Cloudflare Worker and the university portal" width="100%">
+</p>
 
 Nothing is stored on a server. The Worker only forwards requests, and the interface parses and displays the returned pages in the browser.
 
