@@ -5,22 +5,32 @@ function cleanText(raw) {
 function parseExamsCell(cell) {
   if (!cell) return [];
 
-  const spans = Array.from(cell.querySelectorAll(":scope > span"));
-  const rawEntries =
-    spans.length > 0
-      ? spans.map((span) => cleanText(span.textContent)).filter(Boolean)
-      : [cleanText(cell.textContent)].filter(Boolean);
+  // Her <span>, <div> veya <br> ile ayrılmış satır ayrı bir not girişidir.
+  const clone = cell.cloneNode(true);
+  for (const br of clone.querySelectorAll("br")) br.replaceWith("\n");
+  const lines = [];
+  const spans = Array.from(clone.querySelectorAll(":scope > span, :scope > div"));
+  if (spans.length > 0) {
+    for (const span of spans) lines.push(span.textContent);
+  } else {
+    lines.push(clone.textContent);
+  }
 
-  return rawEntries.map((entry) => {
-    const colonIdx = entry.indexOf(":");
-    if (colonIdx === -1) {
-      return { label: "Not", score: entry };
+  const entries = [];
+  for (const line of lines.flatMap((text) => text.split(/\n|\r/))) {
+    const text = cleanText(line);
+    if (!text) continue;
+    // Aynı satırda "Vize: 60 Final: 70" gibi birden çok not olabilir.
+    const pairs = Array.from(text.matchAll(/([^:]+?)\s*:\s*(\S+)/g));
+    if (pairs.length === 0) {
+      entries.push({ label: "Not", score: text });
+      continue;
     }
-    return {
-      label: entry.slice(0, colonIdx).trim(),
-      score: entry.slice(colonIdx + 1).trim(),
-    };
-  });
+    for (const [, label, score] of pairs) {
+      entries.push({ label: cleanText(label), score: cleanText(score) });
+    }
+  }
+  return entries;
 }
 
 function parseSemesters(doc) {
