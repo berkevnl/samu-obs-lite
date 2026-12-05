@@ -25,16 +25,16 @@ The interface works in Turkish and English. Light and dark themes are supported.
 
 ## Privacy and data
 
-- Your password is not stored in the browser. Your sign-in details are sent only to OBS.
-- The OBS session (cookies and user information) is kept only in `sessionStorage`. It is cleared when the tab is closed or you sign out.
+- Your password is not stored in the browser. Sign-in details are used only for the sign-in request.
+- The session information is kept only in `sessionStorage`. It is cleared when the tab is closed or you sign out.
 - Theme and language preferences are stored in a cookie (1 year). Signing out does not delete these preferences.
-- Requests reach OBS through a Cloudflare Worker. The Worker is stateless: it does not store session information or data, it only forwards requests.
+- Requests pass through a Cloudflare Worker. The Worker is stateless: it does not store, log or keep session information or data; it only forwards requests.
 
 ## Architecture
 
-- **Interface (`index.html`, `app.js`, `parser.js`, `i18n.js`, `prefs.js`):** Static HTML, Tailwind CSS (CDN) and ES modules. OBS pages are parsed in the browser with `DOMParser`.
-- **CORS proxy (`worker/`):** A stateless Cloudflare Worker that forwards requests to OBS. It only allows the `obs.samsun.edu.tr` target and blocks external redirects.
-- **Language and theme:** Works with the dictionary in `i18n.js`. Turkish texts are used as keys, and their English translations are kept in the `EN` dictionary.
+- **Interface (`index.html`, `app.js`, `parser.js`, `i18n.js`, `prefs.js`):** Static HTML, Tailwind CSS (CDN) and ES modules. Remote pages are parsed in the browser with `DOMParser`, and the needed fields are shown in the interface.
+- **Proxy (`worker/`):** A stateless Cloudflare Worker that forwards requests from the browser. It only allows a single target server and blocks redirects to anything else.
+- **Language and theme:** Works with the dictionary in `i18n.js`. Turkish texts are used as keys, and their English translations are kept in the `EN` dictionary. Preferences are stored in a cookie through `prefs.js`.
 
 ## Running locally
 

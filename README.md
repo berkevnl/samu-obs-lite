@@ -20,20 +20,21 @@ Giriş yaptıktan sonra ana sayfada kişisel özet (AGNO, kayıt tarihi, aktif d
   - **Sınav Takvimi** ve **Akademik Takvim.**
 - **Bilgiler ve iletişim**
   - **Duyurular**, **Danışman Bilgileri** ve **Staj Bilgileri.**
+
 Arayüz Türkçe ve İngilizce dillerinde çalışır. Açık ve koyu tema desteklenir.
 
 ## Gizlilik ve veri
 
-- Şifre tarayıcıda saklanmaz. Giriş bilgileri yalnızca OBS'ye iletilir.
-- OBS oturumu (çerezler ve kullanıcı bilgisi) yalnızca `sessionStorage` içinde tutulur. Sekme kapanınca ya da çıkış yapılınca silinir.
+- Şifre tarayıcıda saklanmaz. Giriş bilgileri yalnızca giriş isteği sırasında kullanılır.
+- Oturum bilgisi yalnızca `sessionStorage` içinde tutulur. Sekme kapanınca ya da çıkış yapılınca silinir.
 - Tema ve dil tercihleri çerezde (1 yıl) saklanır. Çıkış yapmak bu tercihleri silmez.
-- İstekler, OBS'ye ulaşmak için bir Cloudflare Worker üzerinden geçer. Worker durumsuzdur: oturum bilgisi ya da veri saklamaz, yalnızca iletir.
+- İstekler bir Cloudflare Worker üzerinden geçer. Worker durumsuzdur: oturum bilgisi ya da veri saklamaz, kaydetmez ve loglamaz; yalnızca iletir.
 
 ## Mimari
 
-- **Arayüz (`index.html`, `app.js`, `parser.js`, `i18n.js`, `prefs.js`):** Statik HTML, Tailwind CSS (CDN) ve ES modülleri. OBS sayfaları tarayıcıda `DOMParser` ile ayrıştırılır.
-- **CORS proxy (`worker/`):** OBS'ye istekleri ileten, durumsuz bir Cloudflare Worker. Yalnızca `obs.samsun.edu.tr` hedefine izin verir ve dış yönlendirmeleri engeller.
-- **Dil ve tema:** `i18n.js` içindeki sözlük ile çalışır. Türkçe metinler anahtar olarak kullanılır, İngilizce karşılıkları `EN` sözlüğünde tutulur.
+- **Arayüz (`index.html`, `app.js`, `parser.js`, `i18n.js`, `prefs.js`):** Statik HTML, Tailwind CSS (CDN) ve ES modülleri. Uzaktan gelen sayfalar tarayıcıda `DOMParser` ile ayrıştırılır ve gerekli alanlar arayüzde gösterilir.
+- **Proxy (`worker/`):** Tarayıcıdan gelen istekleri ileten, durumsuz bir Cloudflare Worker. Yalnızca tek bir hedef sunucuya izin verir ve izin verilmeyen yönlendirmeleri engeller.
+- **Dil ve tema:** `i18n.js` içindeki sözlük ile çalışır. Türkçe metinler anahtar olarak kullanılır, İngilizce karşılıkları `EN` sözlüğünde tutulur. Tercihler `prefs.js` ile çerezde saklanır.
 
 ## Yerelde çalıştırma
 
@@ -56,7 +57,6 @@ npx wrangler deploy
 ```
 
 Yayınladıktan sonra çıkan adresi `app.js` içindeki `WORKER_BASE_URL` değerine yazın.
-
 
 ## Lisans
 
