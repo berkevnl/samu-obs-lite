@@ -33,6 +33,16 @@ function parseExamsCell(cell) {
   return entries;
 }
 
+// "teorik:0 uygulama:0" → "Teorik: 0 | Uygulama: 0". Etiket yoksa metni olduğu gibi bırakır.
+function formatLabelPairs(text) {
+  const value = cleanText((text || "").replace(/[()]/g, " "));
+  const pairs = Array.from(value.matchAll(/([A-Za-zÇĞİÖŞÜçğıöşü][A-Za-zÇĞİÖŞÜçğıöşü ]*?)\s*:\s*([^\s|]+)/g));
+  if (pairs.length === 0) return value;
+  return pairs
+    .map(([, label, val]) => `${cleanText(label).replace(/^./, (c) => c.toLocaleUpperCase("tr-TR"))}: ${val}`)
+    .join(" | ");
+}
+
 function parseSemesters(doc) {
   const options = Array.from(doc.querySelectorAll("#cmbDonemler option"));
   return options.map((opt) => ({
@@ -386,6 +396,11 @@ export function parsePortalPage(htmlText, kind) {
   }
 
   if (kind === "attendance") {
+    // "teorik:0 uygulama:0" gibi hücreleri "Teorik: 0 | Uygulama: 0" biçimine çevirir.
+    tables = tables.map((table) => ({
+      ...table,
+      rows: table.rows.map((row) => row.map(formatLabelPairs)),
+    }));
     tables = tables.map((table) => {
       const lastColumn = table.headers.length - 1;
       const isEmptyTrailingColumn = lastColumn >= 0 && (
