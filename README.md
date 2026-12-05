@@ -2,7 +2,7 @@
 
 Samsun Üniversitesi OBS için açık kaynaklı, sade bir alternatif. Öğrenci bilgilerini tarayıcıda çekip daha okunabilir bir arayüzde gösterir. Veritabanı ya da kendi sunucusu gerektirmez.
 
-**Canlı sürüm:** https://berkevnl.github.io/samu-obs-lite/ (`ui/home-redesign` dalından yayınlanıyor)
+**Canlı sürüm:** https://berkevnl.github.io/samu-obs-lite/
 
 ## Özellikler
 
@@ -55,9 +55,6 @@ npx wrangler deploy
 
 Yayınladıktan sonra çıkan adresi `app.js` içindeki `WORKER_BASE_URL` değerine yazın.
 
-## Süreç dokümantasyonu
-
-Geliştirme ve keşif adımları [docs/PROCESS.md](docs/PROCESS.md) dosyasında kayıt altına alınmıştır.
 
 ## Lisans
 
