@@ -4,6 +4,9 @@
 // Observability kapalıdır (wrangler.toml).
 const TARGET_ORIGIN = "https://obs.samsun.edu.tr";
 const MAX_REDIRECTS = 5;
+// Haber ve duyurular için yalnızca üniversite ana sayfası okunur.
+const SITE_HOME_PATH = "/__site/home";
+const SITE_HOME_URL = "https://samsun.edu.tr/";
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "OPTIONS"]);
 
@@ -68,6 +71,25 @@ function sanitizeReferer(rawReferer) {
   return `${TARGET_ORIGIN}/oibs/std/login.aspx`;
 }
 
+// Sabit bir adres okunur; istemciden gelen çerez, başlık veya parametre iletilmez.
+async function fetchSiteHome(corsHeaders) {
+  try {
+    const upstream = await fetch(SITE_HOME_URL, {
+      headers: { Accept: "text/html", "Accept-Language": "tr-TR,tr;q=0.9" },
+      redirect: "manual",
+    });
+    if (upstream.status !== 200) {
+      return new Response("Site unavailable", { status: 502, headers: corsHeaders });
+    }
+    return new Response(upstream.body, {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  } catch {
+    return new Response("Site unavailable", { status: 502, headers: corsHeaders });
+  }
+}
+
 export default {
   async fetch(request) {
     const corsHeaders = buildCorsHeaders();
@@ -97,6 +119,13 @@ export default {
           },
         }
       );
+    }
+
+    if (reqUrl.pathname === SITE_HOME_PATH) {
+      if (request.method !== "GET") {
+        return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
+      }
+      return fetchSiteHome(corsHeaders);
     }
 
     let currentUrl = new URL(reqUrl.pathname + reqUrl.search, TARGET_ORIGIN);

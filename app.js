@@ -1,4 +1,4 @@
-import { parseEnrolledCoursesHtml, parseGradesHtml, parsePortalPage, parseStudentOverviewHtml } from "./parser.js";
+import { parseEnrolledCoursesHtml, parseGradesHtml, parsePortalPage, parseSiteHomeHtml, parseStudentOverviewHtml } from "./parser.js";
 import { getPref, setPref } from "./prefs.js";
 import { applyStaticTranslations, getLang, setLang, t } from "./i18n.js";
 
@@ -7,6 +7,8 @@ const OBS_ORIGIN = "https://obs.samsun.edu.tr";
 const LOGIN_PATH = "/oibs/std/login.aspx";
 const INDEX_PATH = "/oibs/std/index.aspx";
 const CAPTCHA_PATH = "/oibs/captcha/CaptchaImg.aspx";
+const SITE_HOME_PATH = "/__site/home";
+const SITE_ITEM_LIMIT = 5;
 
 // Oturum verisi yalnızca sessionStorage'da tutulur ve çıkışta silinir.
 // Tema ve dil tercihleri çerezdedir ve çıkışta silinmez.
@@ -51,6 +53,8 @@ const els = {
   statusBanner: document.getElementById("status-banner"),
   moduleLoading: document.getElementById("module-loading"),
   moduleContent: document.getElementById("module-content"),
+  siteNewsList: document.getElementById("site-news-list"),
+  siteAnnouncementsList: document.getElementById("site-announcements-list"),
 };
 
 let loginHiddenTokens = {
@@ -67,6 +71,8 @@ let dashboardOverview = {};
 let dashboardHomeHtml = "";
 let overviewLoading = false;
 let currentView = null; // { category, parsed } — dil değişince yeniden çizmek için
+let siteFeed = { status: "loading", news: [], announcements: [] };
+let siteFeedRequest = 0; // Çıkıştan sonra gelen eski yanıtlar yok sayılır.
 
 function getStoredCookies() {
   return sessionStorage.getItem(STORAGE_KEYS.cookies) || "";
@@ -204,6 +210,100 @@ async function loadDashboardOverview(homeHtml = dashboardHomeHtml) {
   renderOverview();
 }
 
+function createSiteItem(item, leading, meta) {
+  const row = document.createElement("li");
+  const link = document.createElement("a");
+  link.href = item.url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.className = "hub-item flex min-h-20 items-center gap-3 p-3 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700";
+  const text = document.createElement("span");
+  text.className = "min-w-0 flex-1";
+  const title = document.createElement("span");
+  title.className = "site-title text-sm font-semibold leading-snug text-slate-900";
+  title.textContent = item.title;
+  text.appendChild(title);
+  if (meta) {
+    const detail = document.createElement("span");
+    detail.className = "mt-1 block text-xs text-slate-500";
+    detail.textContent = meta;
+    text.appendChild(detail);
+  }
+  link.append(leading, text);
+  row.appendChild(link);
+  return row;
+}
+
+function createNewsThumb(item) {
+  const frame = document.createElement("span");
+  frame.className = "h-14 w-20 shrink-0 overflow-hidden rounded-lg bg-slate-100";
+  if (item.image) {
+    const image = document.createElement("img");
+    image.src = item.image;
+    image.alt = "";
+    image.loading = "lazy";
+    image.referrerPolicy = "no-referrer";
+    image.className = "h-full w-full object-cover";
+    image.addEventListener("error", () => image.remove());
+    frame.appendChild(image);
+  }
+  return frame;
+}
+
+function createDateBadge(item) {
+  const badge = document.createElement("span");
+  badge.className = "tile tile-violet flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg";
+  const day = document.createElement("span");
+  day.className = "text-lg font-bold leading-none";
+  day.textContent = item.day;
+  const month = document.createElement("span");
+  month.className = "mt-1 text-[11px] leading-none";
+  month.textContent = item.month;
+  badge.append(day, month);
+  return badge;
+}
+
+function createSiteMessage(message) {
+  const row = document.createElement("li");
+  row.className = "p-5 text-center text-sm text-slate-500";
+  row.textContent = message;
+  return row;
+}
+
+function renderSiteFeed() {
+  const lists = [
+    [els.siteNewsList, siteFeed.news, (item) => createSiteItem(item, createNewsThumb(item), item.time)],
+    [els.siteAnnouncementsList, siteFeed.announcements, (item) => createSiteItem(item, createDateBadge(item))],
+  ];
+  for (const [list, items, build] of lists) {
+    if (siteFeed.status === "loading") {
+      list.replaceChildren(createSiteMessage(t("Yükleniyor…")));
+    } else if (!items.length) {
+      list.replaceChildren(createSiteMessage(t(siteFeed.status === "error" ? "samsun.edu.tr içeriği alınamadı." : "Gösterilecek içerik bulunamadı.")));
+    } else {
+      list.replaceChildren(...items.slice(0, SITE_ITEM_LIMIT).map(build));
+    }
+  }
+}
+
+// Her girişte üniversite sitesinden yeniden çekilir. OBS çerezleri bu isteğe eklenmez.
+async function loadSiteFeed() {
+  const requestId = ++siteFeedRequest;
+  siteFeed = { status: "loading", news: [], announcements: [] };
+  renderSiteFeed();
+  let next;
+  try {
+    const response = await fetch(`${WORKER_BASE_URL}${SITE_HOME_PATH}`, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    next = { status: "ready", ...parseSiteHomeHtml(await response.text()) };
+  } catch {
+    next = { status: "error", news: [], announcements: [] };
+  }
+  if (requestId !== siteFeedRequest) return;
+  siteFeed = next;
+  renderSiteFeed();
+}
+
 function setStoredCookies(cookieStr) {
   if (cookieStr) {
     sessionStorage.setItem(STORAGE_KEYS.cookies, cookieStr);
@@ -220,6 +320,8 @@ function clearSession() {
   dashboardHomeHtml = "";
   dashboardOverview = {};
   overviewLoading = false;
+  siteFeedRequest += 1;
+  siteFeed = { status: "loading", news: [], announcements: [] };
   if (profileObjectUrl) URL.revokeObjectURL(profileObjectUrl);
   profileObjectUrl = null;
   els.profileImage.removeAttribute("src");
@@ -654,6 +756,15 @@ function renderGradesContent(parsed) {
   els.moduleContent.appendChild(list);
 }
 
+// Ders kartlarının hafif renkli çerçeveleri sırayla döner.
+const COURSE_TONES = [
+  "border-blue-200 border-l-blue-700 bg-blue-50/50",
+  "border-emerald-200 border-l-emerald-700 bg-emerald-50/50",
+  "border-amber-200 border-l-amber-700 bg-amber-50/60",
+  "border-violet-200 border-l-violet-700 bg-violet-50/50",
+  "border-rose-200 border-l-rose-700 bg-rose-50/50",
+];
+
 function renderEnrolledContent(parsed) {
   els.moduleCount.textContent = t("{n} ders", { n: parsed.summary.totalCourses });
 
@@ -672,43 +783,56 @@ function renderEnrolledContent(parsed) {
     return;
   }
 
-  const list = createCardList();
+  const list = document.createElement("div");
+  list.className = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
 
-  for (const course of parsed.courses) {
+  for (const [index, course] of parsed.courses.entries()) {
     const card = document.createElement("article");
-    card.className = "rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 transition hover:shadow-md";
+    card.className = `flex min-w-0 flex-col rounded-xl border border-l-4 p-3.5 shadow-sm transition hover:shadow-md ${COURSE_TONES[index % COURSE_TONES.length]}`;
 
     const topRow = document.createElement("div");
-    topRow.className = "flex items-start justify-between gap-4";
-
-    const info = document.createElement("div");
-    info.className = "min-w-0 flex-1";
+    topRow.className = "flex items-center justify-between gap-3";
 
     const codeBadge = document.createElement("span");
-    codeBadge.className = "rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700";
+    codeBadge.className = "min-w-0 break-words rounded-md bg-white px-2 py-0.5 font-mono text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200";
     codeBadge.textContent = course.code;
 
+    const badge = createLetterBadge(course.grade);
+    badge.classList.replace("h-12", "h-9");
+    badge.classList.replace("w-12", "w-9");
+    badge.classList.replace("text-base", "text-sm");
+    topRow.append(codeBadge, badge);
+
     const title = document.createElement("h3");
-    title.className = "mt-2 text-base font-semibold leading-snug text-slate-900";
+    title.className = "mt-2 text-sm font-semibold leading-snug text-slate-900";
     title.textContent = course.name;
+    card.append(topRow, title);
 
-    const subInfo = document.createElement("p");
-    subInfo.className = "mt-1 text-sm text-slate-600";
-    subInfo.textContent = [course.instructor, course.program].filter(Boolean).join(" · ");
+    for (const value of [course.instructor, course.program]) {
+      if (!value) continue;
+      const line = document.createElement("p");
+      line.className = "mt-1 text-xs leading-snug text-slate-600";
+      line.textContent = value;
+      card.appendChild(line);
+    }
 
-    info.append(codeBadge, title, subInfo);
-    topRow.append(info, createLetterBadge(course.grade));
+    // Alt bilgiler kart yüksekliği farklı olsa da aynı hizada durur.
+    const details = document.createElement("dl");
+    details.className = "mt-auto grid grid-cols-4 gap-1.5 pt-3 text-center";
+    for (const [label, value] of [[t("Şube"), course.branch || "--"], [t("Kredi"), course.credit], [t("AKTS"), course.akts], ["T+U", course.tu]]) {
+      const cell = document.createElement("div");
+      cell.className = "rounded-md bg-white px-1 py-1.5 ring-1 ring-inset ring-slate-200";
+      const term = document.createElement("dt");
+      term.className = "text-[11px] leading-tight text-slate-500";
+      term.textContent = label;
+      const detail = document.createElement("dd");
+      detail.className = "mt-0.5 break-words text-sm font-semibold text-slate-900";
+      detail.textContent = value;
+      cell.append(term, detail);
+      details.appendChild(cell);
+    }
 
-    const details = document.createElement("div");
-    details.className = "mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4";
-    details.append(
-      createChip(t("Şube"), course.branch || "--"),
-      createChip(t("Kredi"), course.credit),
-      createChip(t("AKTS"), course.akts),
-      createChip("T+U", course.tu)
-    );
-
-    card.append(topRow, details);
+    card.appendChild(details);
     list.appendChild(card);
   }
 
@@ -924,12 +1048,6 @@ const CATEGORIES = {
     parse: parseEnrolledCoursesHtml,
     render: renderEnrolledContent,
   },
-  announcements: {
-    title: "Duyurular",
-    path: "/oibs/std/announcement.aspx",
-    parse: (html) => parsePortalPage(html, "announcements"),
-    render: renderPortalContent,
-  },
   calendar: {
     title: "Akademik Takvim",
     path: "/oibs/std/st_akademik_takvim.aspx",
@@ -1111,6 +1229,7 @@ function setLanguage(nextLang) {
   applyStaticTranslations();
   applyTheme(getTheme());
   renderOverview();
+  renderSiteFeed();
   rerenderCurrentView();
 }
 
@@ -1171,6 +1290,7 @@ els.loginForm.addEventListener("submit", async (event) => {
     dashboardHomeHtml = html;
     updateDashboardOverview(html);
     showDashboardHub();
+    void loadSiteFeed();
     void loadDashboardOverview(html);
   } catch (err) {
     showError(err.message || t("Giriş isteği sırasında hata oluştu."));
@@ -1255,6 +1375,7 @@ async function bootstrap() {
       dashboardHomeHtml = html;
       updateDashboardOverview(html);
       showDashboardHub();
+      void loadSiteFeed();
       void loadDashboardOverview();
     } else {
       clearSession();

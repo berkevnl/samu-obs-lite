@@ -23,7 +23,7 @@ Samsun Üniversitesi öğrenci bilgi sistemi (OBS) için açık kaynaklı, sade 
 
 ## Özellikler
 
-Giriş yaptıktan sonra ana sayfada kişisel özet (AGNO, kayıt tarihi, aktif dönem, öğrenim bilgisi) ve hizmet kategorileri listelenir.
+Giriş yaptıktan sonra ana sayfada kişisel özet (AGNO, kayıt tarihi, aktif dönem, öğrenim bilgisi), [samsun.edu.tr](https://samsun.edu.tr/) üzerinden her girişte çekilen güncel haberler ve duyurular, ardından modüller listelenir.
 
 | Kategori | Modül | Açıklama |
 | --- | --- | --- |
@@ -34,8 +34,7 @@ Giriş yaptıktan sonra ana sayfada kişisel özet (AGNO, kayıt tarihi, aktif d
 | | Bölüm Ders Programı | Program ve sınıf seçerek bölüm programını görüntüleme |
 | | Sınav Takvimi | Sınav tarihleri, saatleri ve derslikler |
 | | Akademik Takvim | Dönem başlangıçları ve önemli tarihler |
-| Bilgiler ve iletişim | Duyurular | Üniversite ve öğretim elemanı duyuruları |
-| | Danışman Bilgileri | Akademik danışmanın iletişim bilgileri |
+| Bilgiler ve iletişim | Danışman Bilgileri | Akademik danışmanın iletişim bilgileri |
 | | Staj Bilgileri | Staj kaydı ve durumu |
 
 Ek özellikler:
@@ -52,7 +51,7 @@ Ek özellikler:
 Veriler sunucuda saklanmaz. Worker yalnızca iletir, arayüz gelen sayfaları tarayıcıda ayrıştırıp gösterir.
 
 - **Arayüz tarayıcıda çalışır.** Gelen sayfalar tarayıcıda `DOMParser` ile ayrıştırılır ve gerekli alanlar ekranda gösterilir.
-- **Worker yalnızca iletir.** Tarayıcıdan gelen isteği tek bir hedefe iletir, yanıtı geri döndürür. Veri veya oturum bilgisi saklamaz.
+- **Worker yalnızca iletir.** Tarayıcıdan gelen isteği OBS'ye iletir, yanıtı geri döndürür. Haber ve duyurular için ayrıca yalnızca üniversite ana sayfasını okur; bu isteğe oturum bilgisi eklenmez. Veri veya oturum bilgisi saklamaz.
 - **Sunucu tarafı veritabanı yoktur.** Tüm veri anlık olarak alınır ve tarayıcıda kalır.
 
 ## Gizlilik ve güvenlik
@@ -61,7 +60,7 @@ Veriler sunucuda saklanmaz. Worker yalnızca iletir, arayüz gelen sayfaları ta
 - **Oturum bilgisi geçicidir.** `sessionStorage` içinde tutulur, sekme kapanınca ya da çıkış yapılınca silinir.
 - **Tercihler kalıcıdır.** Tema ve dil tercihleri 1 yıl süreyle çerezde saklanır. Çıkış yapmak bu tercihleri silmez.
 - **Worker kayıt tutmaz.** İstek ve yanıt gövdeleri kaydedilmez, loglanmaz ve önbelleğe alınmaz. Gözlemlenebilirlik (observability) kapalıdır.
-- **Açık hedef kısıtı.** Worker yalnızca yapılandırılmış hedef sunucuya istek iletir ve hedef dışına yönlendirmeleri engeller.
+- **Açık hedef kısıtı.** Worker yalnızca OBS'ye ve sabit üniversite ana sayfası adresine istek yapar, hedef dışına yönlendirmeleri engeller. Haber görselleri doğrudan üniversitenin sunucusundan yüklenir.
 
 > Bu uygulama, Worker'ın kendisine güvenmenizi gerektirir. Kendi Worker'ınızı yayınlayarak bu zinciri tamamen kendi hesabınızda tutabilirsiniz (bkz. [Kurulum](#kurulum)).
 

@@ -362,6 +362,42 @@ function parseWeeklySchedule(table) {
   return days;
 }
 
+// Yalnızca üniversitenin kendi alan adındaki https adresleri kabul edilir.
+function toSiteUrl(value) {
+  if (!value) return "";
+  try {
+    const url = new URL(value, "https://samsun.edu.tr/");
+    const trusted = url.hostname === "samsun.edu.tr" || url.hostname.endsWith(".samsun.edu.tr");
+    return url.protocol === "https:" && trusted ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+// samsun.edu.tr ana sayfasındaki "Haberler" ve "Duyurular" bloklarını ayrıştırır.
+export function parseSiteHomeHtml(htmlText) {
+  const doc = new DOMParser().parseFromString(htmlText, "text/html");
+  const readItems = (selector, read) => Array.from(doc.querySelectorAll(selector), (box) => {
+    const link = box.querySelector("a[href]");
+    return {
+      title: cleanText(box.querySelector(".title")?.textContent),
+      url: toSiteUrl(link?.getAttribute("href")),
+      ...read(box),
+    };
+  }).filter((item) => item.title && item.url);
+
+  return {
+    news: readItems(".haberler .boxs .box", (box) => ({
+      time: cleanText(box.querySelector(".time")?.textContent),
+      image: toSiteUrl(box.querySelector("img[data-src]")?.getAttribute("data-src")),
+    })),
+    announcements: readItems(".duyurular .boxs .box", (box) => ({
+      day: cleanText(box.querySelector(".date .day")?.textContent),
+      month: cleanText(box.querySelector(".date .month")?.textContent),
+    })),
+  };
+}
+
 export function parsePortalPage(htmlText, kind) {
   const { doc, semesters, selectedSemester, formState } = parseBasePage(htmlText);
   let tables = [];

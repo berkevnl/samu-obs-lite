@@ -23,7 +23,7 @@ An open-source, clean interface for the Samsun University student information sy
 
 ## Features
 
-After signing in, the home page shows a personal summary (GPA, registration date, current term, program information) and the service categories.
+After signing in, the home page shows a personal summary (GPA, registration date, current term, program information), the latest news and announcements fetched from [samsun.edu.tr](https://samsun.edu.tr/) on every sign-in, and then the modules.
 
 | Category | Module | Description |
 | --- | --- | --- |
@@ -34,8 +34,7 @@ After signing in, the home page shows a personal summary (GPA, registration date
 | | Department timetable | View the department timetable by choosing a program and year |
 | | Exam schedule | Exam dates, times and rooms |
 | | Academic calendar | Term start dates and important dates |
-| Information & contact | Announcements | University and instructor announcements |
-| | Advisor details | Contact details of your academic advisor |
+| Information & contact | Advisor details | Contact details of your academic advisor |
 | | Internship info | Internship record and status |
 
 Additional features:
@@ -52,7 +51,7 @@ Additional features:
 Nothing is stored on a server. The Worker only forwards requests, and the interface parses and displays the returned pages in the browser.
 
 - **The interface runs in the browser.** Pages received are parsed with `DOMParser` in the browser, and the required fields are displayed.
-- **The Worker only forwards.** It passes the browser's request to a single configured target and returns the response. It does not keep data or session information.
+- **The Worker only forwards.** It passes the browser's request to OBS and returns the response. For news and announcements it also reads only the university home page, without any session information. It does not keep data or session information.
 - **There is no server-side database.** Data is fetched on demand and stays in the browser.
 
 ## Privacy and security
@@ -61,7 +60,7 @@ Nothing is stored on a server. The Worker only forwards requests, and the interf
 - **Session data is temporary.** It is kept in `sessionStorage` and cleared when the tab is closed or you sign out.
 - **Preferences persist.** Theme and language preferences are stored in a cookie for one year. Signing out does not clear them.
 - **The Worker keeps no records.** Request and response bodies are not stored, logged or cached. Observability is disabled.
-- **Restricted target.** The Worker forwards requests only to the configured target server and blocks redirects to other hosts.
+- **Restricted target.** The Worker requests only OBS and the fixed university home page address, and blocks redirects to other hosts. News images are loaded directly from the university's servers.
 
 > The Worker sits between your browser and the portal, so you must trust whoever runs it. To keep this chain entirely under your control, deploy your own Worker (see [Getting started](#getting-started)).
 
