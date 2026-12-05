@@ -32,7 +32,7 @@
     .panel-navy { background: #1e3a5f; }
 
     /* Sabit üst çubuk */
-    .app-header { background-color: rgba(255, 255, 255, 0.84); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+    .app-header { background-color: rgba(255, 255, 255, 0.92); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
 
     /* Dil seçici */
     .lang-btn { min-width: 2.25rem; border-radius: 0.4rem; padding: 0.3rem 0.5rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; color: #475569; transition: background-color 180ms ease, color 180ms ease; }
@@ -45,35 +45,51 @@
               mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E") center / contain no-repeat;
     }
 
-    /* Arka plan: sakin bir gradyan, yumuşak ışık lekeleri ve nokta ızgara */
-    #bg-fx { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: linear-gradient(180deg, #f8fafc 0%, #eef3f9 100%); }
-    #bg-fx .cursor-pattern {
-      position: absolute; left: 50%; top: 50%; width: 68rem; height: 56rem;
-      margin: -28rem 0 0 -34rem; opacity: .4; will-change: transform;
-      background-image: radial-gradient(#b6c3d4 1px, transparent 1px);
-      background-size: 26px 26px;
-      -webkit-mask-image: radial-gradient(ellipse 34rem 28rem at center, #000 12%, transparent 100%);
-              mask-image: radial-gradient(ellipse 34rem 28rem at center, #000 12%, transparent 100%);
-    }
-    #bg-fx .orb { position: absolute; border-radius: 9999px; filter: blur(64px); opacity: .5; will-change: transform; }
-    #bg-fx .orb-1 { width: 46vmax; height: 46vmax; left: -12vmax; top: -14vmax; background: #bcd3f2; }
-    #bg-fx .orb-2 { width: 38vmax; height: 38vmax; right: -10vmax; top: 14vh; background: #c9ece6; }
-    #bg-fx .orb-3 { width: 32vmax; height: 32vmax; left: 34vw; bottom: -16vmax; background: #d8d3f3; }
-    #bg-fx .cursor-glow { position: absolute; left: 50%; top: 50%; width: 560px; height: 560px; margin: -280px 0 0 -280px; border-radius: 50%; background: radial-gradient(circle at center, rgba(59, 130, 246, .2), transparent 70%); will-change: transform; }
+    /* Arka plan: tema renginde zemin ve alt tarafta yavaşça akan tepe silüetleri. Tema değişince renkler aynı anda geçer. */
+    @property --sky-top { syntax: "<color>"; inherits: true; initial-value: #f5f8fc; }
+    @property --sky-bottom { syntax: "<color>"; inherits: true; initial-value: #eaf1f7; }
+    #bg-fx { --sky-top: #f5f8fc; --sky-bottom: #eaf1f7; position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+      background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 100%);
+      transition: --sky-top 1.2s ease, --sky-bottom 1.2s ease; }
+    body[data-theme="dark"] #bg-fx { --sky-top: #0b1220; --sky-bottom: #0f1b2d; }
+
+    #bg-fx .hill { position: absolute; left: 0; width: 200%; background-repeat: repeat-x; background-size: 50% 100%; animation: hill-drift linear infinite; }
+    #bg-fx .hill::after { content: ""; position: absolute; inset: 0; background-repeat: repeat-x; background-size: 50% 100%; opacity: 0; transition: opacity 1.2s ease; }
+    #bg-fx .hill-1 { bottom: -4vh; height: 42vh; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 160 C150 90 300 110 450 150 S700 200 850 130 S1100 90 1200 160 L1200 300 L0 300 Z' fill='%23cddff1'/%3E%3C/svg%3E"); animation-duration: 140s; }
+    #bg-fx .hill-2 { bottom: -4vh; height: 36vh; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 200 C180 130 320 150 480 200 S760 240 900 170 S1120 140 1200 200 L1200 300 L0 300 Z' fill='%23aac8e6'/%3E%3C/svg%3E"); animation-duration: 100s; animation-direction: reverse; }
+    #bg-fx .hill-3 { bottom: -4vh; height: 30vh; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 240 C200 190 380 200 560 240 S860 270 1000 220 S1130 210 1200 240 L1200 300 L0 300 Z' fill='%2384add5'/%3E%3C/svg%3E"); animation-duration: 70s; }
+    #bg-fx .hill-1::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 160 C150 90 300 110 450 150 S700 200 850 130 S1100 90 1200 160 L1200 300 L0 300 Z' fill='%2314294a'/%3E%3C/svg%3E"); }
+    #bg-fx .hill-2::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 200 C180 130 320 150 480 200 S760 240 900 170 S1120 140 1200 200 L1200 300 L0 300 Z' fill='%2310233f'/%3E%3C/svg%3E"); }
+    #bg-fx .hill-3::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 240 C200 190 380 200 560 240 S860 270 1000 220 S1130 210 1200 240 L1200 300 L0 300 Z' fill='%230b1b33'/%3E%3C/svg%3E"); }
+    body[data-theme="dark"] #bg-fx .hill::after { opacity: 1; }
+
+    @keyframes hill-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+
+    /* Tema geçişi: renkli tüm öğeler aynı süre ve eğriyle, aynı anda değişir. Yalnızca geçiş anında uygulanır. */
+    html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
+      transition: background-color 1.2s ease, color 1.2s ease, border-color 1.2s ease, fill 1.2s ease, stroke 1.2s ease, box-shadow 1.2s ease !important; }
+    html.theme-switching #bg-fx .hill::after { transition: opacity 1.2s ease !important; }
 
     @media (prefers-reduced-motion: reduce) {
+      html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after { transition: none !important; }
+      #bg-fx * { animation: none !important; }
       *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
     }
 
+    /* Kaydırma çubuğu: tema renklerine uyumlu, ince ve yuvarlak. Koyu tema, body[data-theme="dark"] ile seçilir. */
+    html { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+    html:has(body[data-theme="dark"]) { scrollbar-color: #334155 transparent; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; background-clip: padding-box; }
+    html:has(body[data-theme="dark"]) ::-webkit-scrollbar-thumb { background: #334155; background-clip: padding-box; }
+    html:has(body[data-theme="dark"]) ::-webkit-scrollbar-thumb:hover { background: #475569; background-clip: padding-box; }
+    /* Açık temada otomatik doldurulan kutular beyaz kalsın (koyu temadan kalan renk olmasın) */
+    body:not([data-theme="dark"]) input:-webkit-autofill, body:not([data-theme="dark"]) input:-webkit-autofill:hover, body:not([data-theme="dark"]) input:-webkit-autofill:focus {
+      -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important; -webkit-text-fill-color: #0f172a !important; }
     /* Koyu tema */
     body[data-theme="dark"] { background: #0b1220 !important; color: #e2e8f0 !important; }
-    body[data-theme="dark"] #bg-fx { background: linear-gradient(180deg, #0b1220 0%, #0f1b2d 100%); }
-    body[data-theme="dark"] #bg-fx .orb { opacity: .26; }
-    body[data-theme="dark"] #bg-fx .orb-1 { background: #1e3a5f; }
-    body[data-theme="dark"] #bg-fx .orb-2 { background: #134e4a; }
-    body[data-theme="dark"] #bg-fx .orb-3 { background: #3b2e6e; }
-    body[data-theme="dark"] #bg-fx .cursor-pattern { background-image: radial-gradient(#334155 1px, transparent 1px); opacity: .55; }
-    body[data-theme="dark"] #bg-fx .cursor-glow { background: radial-gradient(circle at center, rgba(96, 165, 250, .16), transparent 70%); }
     body[data-theme="dark"] #logout-btn:hover { background-color: rgba(127, 29, 29, .28) !important; border-color: rgba(248, 113, 113, .55) !important; color: #fecaca !important; }
     body[data-theme="dark"] #logout-btn svg { color: #f87171; }
     body[data-theme="dark"] .bg-white { background-color: #111c2e !important; }
@@ -168,21 +184,27 @@
     body[data-theme="dark"] #module-content .text-teal-600 { color: #5eead4 !important; }
     body[data-theme="dark"] #module-content .text-violet-600 { color: #c4b5fd !important; }
     body[data-theme="dark"] #module-content .text-emerald-600 { color: #6ee7b7 !important; }
+    /* Giriş formu: koyu tema */
+    body[data-theme="dark"] .login-card { background-color: #111c2e !important; border-color: #1e293b !important; }
+    body[data-theme="dark"] .login-label { color: #e2e8f0 !important; }
+    body[data-theme="dark"] .login-card p.text-slate-600 { color: #94a3b8 !important; }
+    body[data-theme="dark"] .login-card p.text-slate-500 { color: #94a3b8 !important; }
+    body[data-theme="dark"] .login-icon { color: #94a3b8 !important; }
+    body[data-theme="dark"] .login-logo { background: #1e3a5f !important; box-shadow: 0 0 0 1px rgba(148, 163, 184, .18), 0 10px 24px -10px rgba(0, 0, 0, .6) !important; }
+    body[data-theme="dark"] .login-privacy { background-color: #0f1b2d !important; box-shadow: inset 0 0 0 1px #1e293b; }
   </style>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <!-- Fare hareketini izleyen dekoratif arka plan -->
   <div id="bg-fx" aria-hidden="true">
-    <span class="cursor-pattern"></span>
-    <span class="orb orb-1"></span>
-    <span class="orb orb-2"></span>
-    <span class="orb orb-3"></span>
-    <span class="cursor-glow"></span>
+    <span class="hill hill-1"></span>
+    <span class="hill hill-2"></span>
+    <span class="hill hill-3"></span>
   </div>
 
-  <main class="relative z-10 mx-auto max-w-6xl px-4 pb-8 sm:pb-10">
-    <header class="app-header sticky top-3 z-30 mb-8 mt-3 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/70 px-5 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_30px_-14px_rgba(15,23,42,0.18)] sm:mt-6">
+    <header class="app-header sticky top-0 z-30 mb-8 border-b border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_30px_-14px_rgba(15,23,42,0.18)]">
+      <div class="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5">
       <div>
         <h1 class="text-2xl font-bold tracking-tight text-slate-900">SAMÜ OBS Lite</h1>
         <p class="mt-1 text-sm text-slate-600" data-i18n>Samsun Üniversitesi OBS için açık kaynaklı, sade bir alternatif.</p>
@@ -209,98 +231,111 @@
           <span data-i18n>Çıkış Yap</span>
         </button>
       </div>
+      </div>
     </header>
+  <main class="relative z-10 mx-auto max-w-6xl px-4 pb-8 sm:pb-10">
 
     <!-- Giriş Ekranı -->
-    <section id="login-section" class="rise mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div class="panel-navy px-6 py-6 text-white sm:px-8">
-        <h2 class="text-xl font-bold" data-i18n>Öğrenci Girişi</h2>
-        <p class="mt-1 text-sm text-blue-100" data-i18n>OBS bilgilerinle giriş yap.</p>
+    <section id="login-section" class="rise login-card mx-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
+      <div class="flex flex-col items-center text-center">
+        <div class="login-logo grid h-14 w-14 place-items-center rounded-2xl bg-[#1e3a5f] shadow-lg shadow-[#1e3a5f]/20" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="h-7 w-7 text-white" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l8.5 3.5L12 12 3.5 8.5 12 5z"/><path d="M7 10.2v4.3c0 1.5 2.2 3 5 3s5-1.5 5-3v-4.3"/><path d="M20.5 8.5v4.5"/></svg>
+        </div>
+        <h2 class="mt-5 text-xl font-bold tracking-tight text-slate-900" data-i18n>Öğrenci Girişi</h2>
+        <p class="mt-1 text-sm text-slate-600" data-i18n>OBS bilgilerinle giriş yap.</p>
       </div>
 
-      <div class="p-6 sm:p-8">
-        <div class="flex items-start gap-3 rounded-lg bg-slate-50 p-3.5 ring-1 ring-inset ring-slate-200">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path stroke-linecap="round" d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-          <p class="text-xs leading-relaxed text-slate-600" data-i18n>Şifren tarayıcıda saklanmaz. Bilgiler yalnızca OBS'ye iletilir, oturum sekme kapanınca silinir.</p>
+      <div
+        id="login-error"
+        role="alert"
+        class="mt-5 hidden rounded-xl border-l-4 border-red-600 bg-red-50 px-3.5 py-2.5 text-sm text-red-800"
+      ></div>
+
+      <form id="login-form" class="mt-7 space-y-5">
+        <div>
+          <label for="username" class="login-label flex items-center gap-2 text-sm font-medium text-slate-700">
+            <svg viewBox="0 0 24 24" class="login-icon h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.4 3.6-5.4 7-5.4s6.2 2 7 5.4"/></svg>
+            <span data-i18n>Öğrenci numarası</span>
+          </label>
+          <input
+            id="username"
+            name="username"
+            type="text"
+            required
+            autocomplete="username"
+            inputmode="numeric"
+            class="mt-2 block h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900 shadow-sm transition placeholder:text-slate-400 hover:border-slate-400 focus:border-[#1e3a5f] focus:outline-none focus:ring-4 focus:ring-[#1e3a5f]/15"
+          />
         </div>
 
-        <div
-          id="login-error"
-          role="alert"
-          class="mt-4 hidden rounded-lg border-l-4 border-red-600 bg-red-50 px-3.5 py-2.5 text-sm text-red-800"
-        ></div>
+        <div>
+          <label for="password" class="login-label flex items-center gap-2 text-sm font-medium text-slate-700">
+            <svg viewBox="0 0 24 24" class="login-icon h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+            <span data-i18n>Şifre</span>
+          </label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            required
+            autocomplete="current-password"
+            class="mt-2 block h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900 shadow-sm transition placeholder:text-slate-400 hover:border-slate-400 focus:border-[#1e3a5f] focus:outline-none focus:ring-4 focus:ring-[#1e3a5f]/15"
+          />
+        </div>
 
-        <form id="login-form" class="mt-6 space-y-5">
-          <div>
-            <label for="username" class="block text-sm font-medium text-slate-700" data-i18n>Öğrenci numarası</label>
-            <input
-              id="username"
-              name="username"
-              type="text"
-              required
-              autocomplete="username"
-              class="mt-1.5 block h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 transition focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
-            />
-          </div>
-
-          <div>
-            <label for="password" class="block text-sm font-medium text-slate-700" data-i18n>Şifre</label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              required
-              autocomplete="current-password"
-              class="mt-1.5 block h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 transition focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
-            />
-          </div>
-
-          <div>
-            <label for="captcha-code" class="block text-sm font-medium text-slate-700" data-i18n>Güvenlik sorusu</label>
-            <p class="mt-0.5 text-xs text-slate-500" data-i18n>Görseldeki iki sayının toplamını yaz.</p>
-            <div class="mt-1.5 flex items-center gap-2">
-              <div class="flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 p-1">
-                <img
-                  id="captcha-img"
-                  alt="OBS Güvenlik Sorusu"
-                  data-i18n-label="OBS Güvenlik Sorusu"
-                  class="h-9 w-24 rounded bg-white object-contain"
-                />
-                <button
-                  id="refresh-captcha-btn"
-                  type="button"
-                  data-i18n-label="Güvenlik sorusunu yenile"
-                  data-i18n-title="Yenile"
-                  title="Yenile"
-                  class="grid h-9 w-9 shrink-0 place-items-center rounded-md text-slate-500 transition hover:bg-white hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
-                </button>
-              </div>
-              <input
-                id="captcha-code"
-                name="captchaCode"
-                type="text"
-                inputmode="numeric"
-                maxlength="3"
-                required
-                data-i18n-placeholder="Sonuç"
-                placeholder="Sonuç"
-                autocomplete="off"
-                class="h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 transition placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20"
+        <div>
+          <label for="captcha-code" class="login-label flex items-center gap-2 text-sm font-medium text-slate-700">
+            <svg viewBox="0 0 24 24" class="login-icon h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 9.5C8 19.2 5 15.5 5 11V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span data-i18n>Güvenlik sorusu</span>
+          </label>
+          <p class="mt-1 text-xs text-slate-500" data-i18n>Görseldeki iki sayının toplamını yaz.</p>
+          <div class="mt-2 flex items-center gap-2">
+            <div class="flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 p-1">
+              <img
+                id="captcha-img"
+                alt="OBS Güvenlik Sorusu"
+                data-i18n-label="OBS Güvenlik Sorusu"
+                class="h-10 w-24 rounded-lg bg-white object-contain"
               />
+              <button
+                id="refresh-captcha-btn"
+                type="button"
+                data-i18n-label="Güvenlik sorusunu yenile"
+                data-i18n-title="Yenile"
+                title="Yenile"
+                class="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a5f]"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+              </button>
             </div>
+            <input
+              id="captcha-code"
+              name="captchaCode"
+              type="text"
+              inputmode="numeric"
+              maxlength="3"
+              required
+              data-i18n-placeholder="Sonuç"
+              placeholder="Sonuç"
+              autocomplete="off"
+              class="h-12 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900 shadow-sm transition placeholder:text-slate-400 hover:border-slate-400 focus:border-[#1e3a5f] focus:outline-none focus:ring-4 focus:ring-[#1e3a5f]/15"
+            />
           </div>
+        </div>
 
-          <button
-            id="login-submit-btn"
-            type="submit"
-            data-i18n
-            class="h-11 w-full rounded-lg bg-[#1e3a5f] text-sm font-semibold text-white transition hover:bg-[#17304f] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Giriş Yap
-          </button>
-        </form>
+        <button
+          id="login-submit-btn"
+          type="submit"
+          data-i18n
+          class="h-12 w-full rounded-xl bg-[#1e3a5f] text-sm font-semibold text-white shadow-sm transition hover:bg-[#17304f] active:scale-[0.99] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#1e3a5f]/30 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Giriş Yap
+        </button>
+      </form>
+
+      <div class="login-privacy mt-6 flex items-start gap-2.5 rounded-xl bg-slate-50 p-3.5 ring-1 ring-inset ring-slate-200">
+        <svg viewBox="0 0 24 24" class="login-icon mt-0.5 h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <p class="text-xs leading-relaxed text-slate-600" data-i18n>Şifren tarayıcıda saklanmaz. Bilgiler yalnızca OBS'ye iletilir, oturum sekme kapanınca silinir.</p>
       </div>
     </section>
 
@@ -495,40 +530,6 @@
     </section>
   </main>
 
-  <script>
-    // Fare hareketine yumuşak tepki veren arka plan (hareket azaltma tercihinde kapalı)
-    (() => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const orbs = Array.from(document.querySelectorAll("#bg-fx .orb"));
-      const pattern = document.querySelector("#bg-fx .cursor-pattern");
-      const glow = document.querySelector("#bg-fx .cursor-glow");
-      const depth = [78, 52, 34];
-      let targetX = 0, targetY = 0, x = 0, y = 0, frame = 0;
-
-      const render = () => {
-        x += (targetX - x) * 0.12;
-        y += (targetY - y) * 0.12;
-        const offsetX = (x * window.innerWidth / 2).toFixed(1);
-        const offsetY = (y * window.innerHeight / 2).toFixed(1);
-        const cursorTransform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
-        pattern.style.transform = cursorTransform;
-        glow.style.transform = cursorTransform;
-        orbs.forEach((orb, i) => {
-          const dir = i % 2 ? -1 : 1;
-          orb.style.transform = `translate3d(${(x * depth[i] * dir).toFixed(2)}px, ${(y * depth[i]).toFixed(2)}px, 0)`;
-        });
-        const settled = Math.abs(targetX - x) < 0.001 && Math.abs(targetY - y) < 0.001;
-        frame = settled ? 0 : requestAnimationFrame(render);
-      };
-
-      window.addEventListener("pointermove", (event) => {
-        if (event.pointerType === "touch") return;
-        targetX = event.clientX / window.innerWidth - 0.5;
-        targetY = event.clientY / window.innerHeight - 0.5;
-        if (!frame) frame = requestAnimationFrame(render);
-      }, { passive: true });
-    })();
-  </script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
