@@ -306,6 +306,33 @@ async function obsFetch(path, { method = "GET", body = null, headers = {}, refer
   return { response, finalUrl };
 }
 
+// OBS giriş sonrası, otomatik gönderilen bir form içeren ara sayfa (redirect.aspx) döndürebilir.
+// Ana sayfaya ulaşana kadar bu formları (en fazla birkaç kez) gönderir. Diğer formlara dokunmaz.
+async function followAutoPostForms(initialHtml, initialUrl) {
+  let html = initialHtml;
+  let url = initialUrl;
+  for (let step = 0; step < 3; step += 1) {
+    const doc = parseHtml(html);
+    const form = doc.querySelector("form[action]");
+    if (!form || !/redirect\.aspx/i.test(form.getAttribute("action") || "")) break;
+
+    const fields = new URLSearchParams();
+    for (const input of form.querySelectorAll("input[name]")) {
+      fields.set(input.name, input.value || "");
+    }
+    const target = new URL(form.getAttribute("action"), `${OBS_ORIGIN}${url}`);
+    const result = await obsFetch(`${target.pathname}${target.search}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: fields.toString(),
+      refererPath: url,
+    });
+    html = await result.response.text();
+    url = result.finalUrl;
+  }
+  return { html, finalUrl: url };
+}
+
 function parseHtml(htmlText) {
   return new DOMParser().parseFromString(htmlText, "text/html");
 }
@@ -1123,10 +1150,11 @@ els.loginForm.addEventListener("submit", async (event) => {
       refererPath: LOGIN_PATH,
     });
 
-    const html = await response.text();
+    const landed = await followAutoPostForms(await response.text(), finalUrl);
+    const html = landed.html;
     const doc = parseHtml(html);
 
-    if (isLoginPage(doc, finalUrl)) {
+    if (isLoginPage(doc, landed.finalUrl)) {
       // OBS'nin kendi hata metni yerine sade, kendi mesajımız gösterilir.
       loginHiddenTokens = extractHiddenTokens(doc);
       els.captchaCode.value = "";
@@ -1214,9 +1242,10 @@ async function bootstrap() {
       method: "GET",
       refererPath: LOGIN_PATH,
     });
-    const html = await response.text();
+    const landed = await followAutoPostForms(await response.text(), finalUrl);
+    const html = landed.html;
     const doc = parseHtml(html);
-    const alive = !isLoginPage(doc, finalUrl);
+    const alive = !isLoginPage(doc, landed.finalUrl);
     if (alive) {
       dashboardHomeHtml = html;
       updateDashboardOverview(html);
