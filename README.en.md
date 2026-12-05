@@ -45,13 +45,18 @@ Additional features:
 
 ## How it works
 
+```mermaid
+flowchart LR
+    A["**Browser**<br/>UI and page parsing"]
+    B["**Cloudflare Worker**<br/>Stateless proxy"]
+    C["**University portal**<br/>OBS"]
+    A -- "1. request" --> B
+    B -- "2. request" --> C
+    C -- "3. HTML response" --> B
+    B -- "4. response" --> A
 ```
-┌──────────────┐  request   ┌────────────────────┐  request   ┌──────────────────┐
-│   Browser    │ ─────────▶ │ Cloudflare Worker  │ ─────────▶ │ University portal│
-│ (UI and      │ ◀───────── │ (stateless proxy)  │ ◀───────── │                  │
-│  parsing)    │  response  └────────────────────┘  response  └──────────────────┘
-└──────────────┘
-```
+
+Nothing is stored on a server. The Worker only forwards requests, and the interface parses and displays the returned pages in the browser.
 
 - **The interface runs in the browser.** Pages received are parsed with `DOMParser` in the browser, and the required fields are displayed.
 - **The Worker only forwards.** It passes the browser's request to a single configured target and returns the response. It does not keep data or session information.

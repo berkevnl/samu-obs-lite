@@ -45,13 +45,18 @@ Ek özellikler:
 
 ## Nasıl çalışır
 
+```mermaid
+flowchart LR
+    A["**Tarayıcı**<br/>Arayüz ve sayfa ayrıştırma"]
+    B["**Cloudflare Worker**<br/>Durumsuz proxy"]
+    C["**Üniversite portalı**<br/>OBS"]
+    A -- "1. istek" --> B
+    B -- "2. istek" --> C
+    C -- "3. HTML yanıt" --> B
+    B -- "4. yanıt" --> A
 ```
-┌──────────────┐   istek    ┌────────────────────┐   istek    ┌──────────────────┐
-│   Tarayıcı   │ ─────────▶ │ Cloudflare Worker  │ ─────────▶ │ Üniversite portalı│
-│ (arayüz ve   │ ◀───────── │ (durumsuz proxy)   │ ◀───────── │                  │
-│  ayrıştırma) │   yanıt    └────────────────────┘   yanıt    └──────────────────┘
-└──────────────┘
-```
+
+Veriler sunucuda saklanmaz. Worker yalnızca iletir, arayüz gelen sayfaları tarayıcıda ayrıştırıp gösterir.
 
 - **Arayüz tarayıcıda çalışır.** Gelen sayfalar tarayıcıda `DOMParser` ile ayrıştırılır ve gerekli alanlar ekranda gösterilir.
 - **Worker yalnızca iletir.** Tarayıcıdan gelen isteği tek bir hedefe iletir, yanıtı geri döndürür. Veri veya oturum bilgisi saklamaz.
