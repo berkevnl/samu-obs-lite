@@ -1,5 +1,7 @@
 # SAMÜ OBS Lite
 
+[English](README.en.md) | **Türkçe**
+
 Samsun Üniversitesi OBS için açık kaynaklı, sade bir alternatif. Öğrenci bilgilerini tarayıcıda çekip daha okunabilir bir arayüzde gösterir. Veritabanı ya da kendi sunucusu gerektirmez.
 
 **Canlı sürüm:** https://berkevnl.github.io/samu-obs-lite/
