@@ -76,6 +76,15 @@
       *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
     }
 
+    /* Kaydırma çubuğu: tema renklerine uyumlu, ince ve yuvarlak. Koyu tema, body[data-theme="dark"] ile seçilir. */
+    html { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+    html:has(body[data-theme="dark"]) { scrollbar-color: #334155 transparent; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; background-clip: padding-box; }
+    html:has(body[data-theme="dark"]) ::-webkit-scrollbar-thumb { background: #334155; background-clip: padding-box; }
+    html:has(body[data-theme="dark"]) ::-webkit-scrollbar-thumb:hover { background: #475569; background-clip: padding-box; }
     /* Açık temada otomatik doldurulan kutular beyaz kalsın (koyu temadan kalan renk olmasın) */
     body:not([data-theme="dark"]) input:-webkit-autofill, body:not([data-theme="dark"]) input:-webkit-autofill:hover, body:not([data-theme="dark"]) input:-webkit-autofill:focus {
       -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important; -webkit-text-fill-color: #0f172a !important; }
