@@ -1216,9 +1216,14 @@ els.logoutBtn.addEventListener("click", async () => {
   await initLoginPage();
 });
 
+// Tema geçişinde tüm renkler aynı süre ve eğriyle, aynı anda değişir (CSS: html.theme-switching).
+let themeSwitchTimer = 0;
 els.themeToggle.addEventListener("click", () => {
   const nextTheme = getTheme() === "dark" ? "light" : "dark";
   setPref(PREF_KEYS.theme, nextTheme);
+  document.documentElement.classList.add("theme-switching");
+  clearTimeout(themeSwitchTimer);
+  themeSwitchTimer = setTimeout(() => document.documentElement.classList.remove("theme-switching"), 1300);
   applyTheme(nextTheme);
 });
 
