@@ -30,6 +30,7 @@ Giriş yaptıktan sonra ana sayfada kişisel özet (AGNO, kayıt tarihi, aktif d
 | Ders ve başarı | Not Listesi | Dönem seçimi, vize ve final notları, harf notu ve sınıf ortalaması |
 | | Alınan Dersler | Toplam ders, kredi, AKTS ve sonuçlanan ders sayıları, ders kartları |
 | | Devamsızlık Durumu | Ders bazında teorik ve uygulama devamsızlığı |
+| | Transkript | OBS'nin oluşturduğu orijinal PDF belgesini görüntüleme ve indirme |
 | Program ve takvim | Ders Programım | Haftalık ders programı, gün ve saate göre |
 | | Bölüm Ders Programı | Program ve sınıf seçerek bölüm programını görüntüleme |
 | | Sınav Takvimi | Sınav tarihleri, saatleri ve derslikler |

@@ -9,6 +9,7 @@ const INDEX_PATH = "/oibs/std/index.aspx";
 const CAPTCHA_PATH = "/oibs/captcha/CaptchaImg.aspx";
 const SITE_HOME_PATH = "/__site/home";
 const SITE_ITEM_LIMIT = 5;
+const TRANSCRIPT_LABEL = "Transkript"; // OBS menüsündeki bağlantı adı
 
 // Oturum verisi yalnızca sessionStorage'da tutulur ve çıkışta silinir.
 // Tema ve dil tercihleri çerezdedir ve çıkışta silinmez.
@@ -67,6 +68,7 @@ let activeFormState = null;
 let activeFilterValues = {};
 let captchaObjectUrl = null;
 let profileObjectUrl = null;
+let transcriptObjectUrl = null;
 let dashboardOverview = {};
 let dashboardHomeHtml = "";
 let overviewLoading = false;
@@ -170,7 +172,8 @@ async function loadDashboardOverview(homeHtml = dashboardHomeHtml) {
     .map((result) => result.value);
   const nestedTargets = framePages.flatMap(({ html, finalUrl }) => extractNavigationTargets(parseHtml(html), finalUrl));
   const targets = [...homeTargets, ...nestedTargets]
-    .filter((target) => matchesStudentOverview(target) && !isKnownCategory(target))
+    // Transkript bağlantısı her açılışta belge ürettiği için özet taramasına alınmaz.
+    .filter((target) => matchesStudentOverview(target) && !isKnownCategory(target) && target.label !== TRANSCRIPT_LABEL)
     .filter((target, index, all) => all.findIndex((candidate) => candidate.path === target.path) === index)
     .slice(0, 4);
   const requests = await Promise.allSettled([
@@ -324,6 +327,8 @@ function clearSession() {
   siteFeed = { status: "loading", news: [], announcements: [] };
   if (profileObjectUrl) URL.revokeObjectURL(profileObjectUrl);
   profileObjectUrl = null;
+  releaseTranscript();
+  els.moduleContent.replaceChildren();
   els.profileImage.removeAttribute("src");
   els.profileImage.classList.add("hidden");
   els.profileFallback.classList.remove("hidden");
@@ -433,6 +438,93 @@ async function followAutoPostForms(initialHtml, initialUrl) {
     url = result.finalUrl;
   }
   return { html, finalUrl: url };
+}
+
+function releaseTranscript() {
+  if (transcriptObjectUrl) URL.revokeObjectURL(transcriptObjectUrl);
+  transcriptObjectUrl = null;
+}
+
+// Ara sayfa HTML dönerse içindeki yönlendirme adresini bulur.
+function findPageRedirect(html, doc) {
+  const script = html.match(/(?:location(?:\.href)?\s*=|location\.(?:replace|assign)\(|window\.open\()\s*['"]([^'"]+)['"]/i);
+  const refresh = doc.querySelector('meta[http-equiv="refresh" i]')?.getAttribute("content")?.match(/url\s*=\s*['"]?([^'"]+)/i);
+  const frame = doc.querySelector('iframe[src*=".aspx"]')?.getAttribute("src");
+  return script?.[1] || refresh?.[1] || frame || "";
+}
+
+// OBS'nin ürettiği orijinal transkript PDF'ini alır. Bağlantı oturuma özel olduğu için
+// her seferinde güncel menüden okunur; belge yalnızca bellekte tutulur.
+async function loadTranscript() {
+  releaseTranscript();
+  const home = await obsFetch(INDEX_PATH, { method: "GET", refererPath: LOGIN_PATH });
+  const landed = await followAutoPostForms(await home.response.text(), home.finalUrl);
+  const homeDoc = parseHtml(landed.html);
+  if (isLoginPage(homeDoc, landed.finalUrl)) return { expired: true };
+
+  const findLink = (html, base) => extractNavigationTargets(parseHtml(html), base)
+    .find((target) => target.label === TRANSCRIPT_LABEL);
+  let link = findLink(landed.html, landed.finalUrl) || findLink(dashboardHomeHtml, INDEX_PATH);
+  if (!link) {
+    // Menü bir iç çerçevede olabilir.
+    const frames = extractNavigationTargets(homeDoc, landed.finalUrl).filter((target) => target.label.startsWith("iframe:")).slice(0, 3);
+    for (const frame of frames) {
+      const page = await obsFetch(frame.path, { method: "GET", refererPath: INDEX_PATH });
+      link = findLink(await page.response.text(), page.finalUrl);
+      if (link) break;
+    }
+  }
+  if (!link) throw new Error(t("Transkript bağlantısı OBS menüsünde bulunamadı."));
+
+  let path = link.path;
+  let referer = INDEX_PATH;
+  for (let step = 0; step < 4 && path; step += 1) {
+    const { response, finalUrl } = await obsFetch(path, { method: "GET", refererPath: referer });
+    const bytes = await response.arrayBuffer();
+    if (response.ok && new TextDecoder().decode(bytes.slice(0, 5)) === "%PDF-") {
+      // Tür sabitlenir: içerik hiçbir koşulda sayfa olarak çalıştırılmaz.
+      transcriptObjectUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      return { hasData: true, url: transcriptObjectUrl };
+    }
+    const followed = await followAutoPostForms(new TextDecoder().decode(bytes), finalUrl);
+    const doc = parseHtml(followed.html);
+    if (isLoginPage(doc, followed.finalUrl)) return { expired: true };
+    const next = findPageRedirect(followed.html, doc);
+    const target = next ? new URL(next, `${OBS_ORIGIN}${followed.finalUrl}`) : null;
+    path = target?.origin === OBS_ORIGIN ? `${target.pathname}${target.search}` : "";
+    referer = followed.finalUrl;
+  }
+  throw new Error(t("OBS transkript belgesi döndürmedi."));
+}
+
+function renderTranscriptContent(parsed) {
+  const card = document.createElement("section");
+  card.className = "overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200";
+
+  const actions = document.createElement("div");
+  actions.className = "flex flex-wrap items-center gap-2 border-b border-slate-100 p-4";
+  const linkClass = "rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700";
+  const open = document.createElement("a");
+  open.href = parsed.url;
+  open.target = "_blank";
+  open.rel = "noopener";
+  open.className = linkClass;
+  open.textContent = t("Belgeyi aç");
+  const download = document.createElement("a");
+  download.href = parsed.url;
+  download.download = "transkript.pdf";
+  download.className = linkClass;
+  download.textContent = t("İndir");
+  actions.append(open, download);
+
+  // Mobil tarayıcılar PDF'i sayfa içinde gösteremeyebilir; orada yalnızca düğmeler kalır.
+  const preview = document.createElement("iframe");
+  preview.src = parsed.url;
+  preview.title = t("Transkript");
+  preview.className = "hidden h-[75vh] w-full sm:block";
+
+  card.append(actions, preview);
+  els.moduleContent.appendChild(card);
 }
 
 function parseHtml(htmlText) {
@@ -643,15 +735,9 @@ function createChip(label, value, { strong = false } = {}) {
   return chip;
 }
 
-function createCardList() {
-  const list = document.createElement("div");
-  list.className = "grid gap-3";
-  return list;
-}
-
-function createLetterBadge(letter) {
+function createLetterBadge(letter, { small = false } = {}) {
   const badge = document.createElement("div");
-  badge.className = `flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-base font-bold ring-1 ring-inset ${getLetterBadgeClasses(letter)}`;
+  badge.className = `flex ${small ? "h-9 w-9 text-sm" : "h-12 w-12 text-base"} shrink-0 items-center justify-center rounded-xl font-bold ring-1 ring-inset ${getLetterBadgeClasses(letter)}`;
   badge.textContent = letter || "--";
   return badge;
 }
@@ -667,20 +753,18 @@ function renderGradesContent(parsed) {
     return;
   }
 
-  const list = createCardList();
+  const list = document.createElement("div");
+  list.className = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
 
   for (const course of parsed.courses) {
     const card = document.createElement("article");
-    card.className = "rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 transition hover:shadow-md";
+    card.className = "flex min-w-0 flex-col rounded-xl bg-white p-3 shadow-sm ring-1 ring-slate-200";
 
     const topRow = document.createElement("div");
-    topRow.className = "flex items-start justify-between gap-4";
-
-    const info = document.createElement("div");
-    info.className = "min-w-0 flex-1";
+    topRow.className = "flex items-start justify-between gap-3";
 
     const metaLine = document.createElement("div");
-    metaLine.className = "flex flex-wrap items-center gap-2 text-xs";
+    metaLine.className = "flex min-w-0 flex-wrap items-center gap-1.5 text-xs";
 
     const codeBadge = document.createElement("span");
     codeBadge.className = "rounded-md bg-slate-100 px-2 py-0.5 font-mono font-semibold text-slate-700";
@@ -689,81 +773,50 @@ function renderGradesContent(parsed) {
     const branchText = document.createElement("span");
     branchText.className = "text-slate-500";
     branchText.textContent = `${t("Şube")} ${course.branch}`;
+    metaLine.append(codeBadge, branchText);
 
+    topRow.append(metaLine, createLetterBadge(course.letterGrade, { small: true }));
+
+    const courseName = document.createElement("h3");
+    courseName.className = "mt-1 text-sm font-semibold leading-snug text-slate-900";
+    courseName.textContent = course.name;
+
+    const statusLine = document.createElement("div");
+    statusLine.className = "mt-1.5";
     const statusPill = document.createElement("span");
-    statusPill.className = `rounded-full px-2.5 py-0.5 font-medium ${getStatusPillClasses(course.resultStatus, course.passStatus)}`;
+    statusPill.className = `inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${getStatusPillClasses(course.resultStatus, course.passStatus)}`;
     statusPill.textContent = course.passStatus && course.passStatus !== "--"
       ? `${course.resultStatus} · ${course.passStatus}`
       : course.resultStatus;
+    statusLine.appendChild(statusPill);
 
-    metaLine.append(codeBadge, branchText, statusPill);
+    card.append(topRow, courseName, statusLine);
 
-    const courseName = document.createElement("h3");
-    courseName.className = "mt-2 text-base font-semibold leading-snug text-slate-900";
-    courseName.textContent = course.name;
-
-    info.append(metaLine, courseName);
-
-    const summary = document.createElement("div");
-    summary.className = "flex shrink-0 items-center gap-4";
-
-    const avgBox = document.createElement("div");
-    avgBox.className = "text-right";
-
-    const avgLabel = document.createElement("div");
-    avgLabel.className = "text-xs text-slate-500";
-    avgLabel.textContent = t("Ortalama");
-
-    const avgValue = document.createElement("div");
-    avgValue.className = "text-lg font-semibold text-slate-900";
-    avgValue.textContent = course.average || "--";
-
-    avgBox.append(avgLabel, avgValue);
-    summary.append(avgBox, createLetterBadge(course.letterGrade));
-    topRow.append(info, summary);
-
-    card.appendChild(topRow);
-
+    // Notlar ve ortalama kartın altında aynı hizada durur.
+    const scores = document.createElement("div");
+    scores.className = "mt-auto pt-2";
     if (course.exams.length === 0) {
       const empty = document.createElement("p");
-      empty.className = "mt-4 border-t border-slate-100 pt-3 text-xs text-slate-400";
+      empty.className = "mb-1.5 text-xs text-slate-500";
       empty.textContent = t("Henüz sınav notu girilmedi");
-      card.appendChild(empty);
-    } else {
-      const examGrid = document.createElement("div");
-      examGrid.className = "mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 sm:grid-cols-4";
-      for (const exam of course.exams) {
-        const tile = document.createElement("div");
-        tile.className = "rounded-xl bg-slate-50 px-3 py-2.5";
-
-        const labelEl = document.createElement("div");
-        labelEl.className = "text-xs text-slate-500";
-        labelEl.textContent = t(exam.label);
-
-        const scoreEl = document.createElement("div");
-        scoreEl.className = "mt-0.5 text-sm font-semibold text-slate-900";
-        scoreEl.textContent = exam.score;
-
-        tile.append(labelEl, scoreEl);
-        examGrid.appendChild(tile);
-      }
-      card.appendChild(examGrid);
+      scores.appendChild(empty);
     }
+    const chips = document.createElement("div");
+    chips.className = "flex flex-wrap gap-1.5 border-t border-slate-100 pt-2";
+    for (const exam of course.exams) {
+      chips.appendChild(createChip(t(exam.label), exam.score, { strong: true }));
+    }
+    const average = createChip(t("Ortalama"), course.average || "--", { strong: true });
+    average.classList.add("ml-auto");
+    chips.appendChild(average);
+    scores.appendChild(chips);
 
+    card.appendChild(scores);
     list.appendChild(card);
   }
 
   els.moduleContent.appendChild(list);
 }
-
-// Ders kartlarının hafif renkli çerçeveleri sırayla döner.
-const COURSE_TONES = [
-  "border-blue-200 border-l-blue-700 bg-blue-50/50",
-  "border-emerald-200 border-l-emerald-700 bg-emerald-50/50",
-  "border-amber-200 border-l-amber-700 bg-amber-50/60",
-  "border-violet-200 border-l-violet-700 bg-violet-50/50",
-  "border-rose-200 border-l-rose-700 bg-rose-50/50",
-];
 
 function renderEnrolledContent(parsed) {
   els.moduleCount.textContent = t("{n} ders", { n: parsed.summary.totalCourses });
@@ -786,9 +839,9 @@ function renderEnrolledContent(parsed) {
   const list = document.createElement("div");
   list.className = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
 
-  for (const [index, course] of parsed.courses.entries()) {
+  for (const course of parsed.courses) {
     const card = document.createElement("article");
-    card.className = `flex min-w-0 flex-col rounded-xl border border-l-4 p-3.5 shadow-sm transition hover:shadow-md ${COURSE_TONES[index % COURSE_TONES.length]}`;
+    card.className = "flex min-w-0 flex-col rounded-xl bg-white p-3 shadow-sm ring-1 ring-slate-200";
 
     const topRow = document.createElement("div");
     topRow.className = "flex items-center justify-between gap-3";
@@ -797,40 +850,27 @@ function renderEnrolledContent(parsed) {
     codeBadge.className = "min-w-0 break-words rounded-md bg-white px-2 py-0.5 font-mono text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200";
     codeBadge.textContent = course.code;
 
-    const badge = createLetterBadge(course.grade);
-    badge.classList.replace("h-12", "h-9");
-    badge.classList.replace("w-12", "w-9");
-    badge.classList.replace("text-base", "text-sm");
-    topRow.append(codeBadge, badge);
+    topRow.append(codeBadge, createLetterBadge(course.grade, { small: true }));
 
     const title = document.createElement("h3");
-    title.className = "mt-2 text-sm font-semibold leading-snug text-slate-900";
+    title.className = "mt-1.5 text-sm font-semibold leading-snug text-slate-900";
     title.textContent = course.name;
     card.append(topRow, title);
 
-    for (const value of [course.instructor, course.program]) {
-      if (!value) continue;
-      const line = document.createElement("p");
-      line.className = "mt-1 text-xs leading-snug text-slate-600";
-      line.textContent = value;
-      card.appendChild(line);
-    }
+    const owner = document.createElement("p");
+    owner.className = "mt-0.5 text-xs leading-snug text-slate-600";
+    owner.textContent = [course.instructor, course.program].filter(Boolean).join(" · ");
+    card.appendChild(owner);
 
     // Alt bilgiler kart yüksekliği farklı olsa da aynı hizada durur.
-    const details = document.createElement("dl");
-    details.className = "mt-auto grid grid-cols-4 gap-1.5 pt-3 text-center";
-    for (const [label, value] of [[t("Şube"), course.branch || "--"], [t("Kredi"), course.credit], [t("AKTS"), course.akts], ["T+U", course.tu]]) {
-      const cell = document.createElement("div");
-      cell.className = "rounded-md bg-white px-1 py-1.5 ring-1 ring-inset ring-slate-200";
-      const term = document.createElement("dt");
-      term.className = "text-[11px] leading-tight text-slate-500";
-      term.textContent = label;
-      const detail = document.createElement("dd");
-      detail.className = "mt-0.5 break-words text-sm font-semibold text-slate-900";
-      detail.textContent = value;
-      cell.append(term, detail);
-      details.appendChild(cell);
-    }
+    const details = document.createElement("div");
+    details.className = "mt-auto flex flex-wrap gap-1.5 pt-2";
+    details.append(
+      createChip(t("Şube"), course.branch || "--"),
+      createChip(t("Kredi"), course.credit),
+      createChip(t("AKTS"), course.akts),
+      createChip("T+U", course.tu)
+    );
 
     card.appendChild(details);
     list.appendChild(card);
@@ -1048,6 +1088,12 @@ const CATEGORIES = {
     parse: parseEnrolledCoursesHtml,
     render: renderEnrolledContent,
   },
+  transcript: {
+    title: "Transkript",
+    load: loadTranscript,
+    render: renderTranscriptContent,
+    hideCount: true,
+  },
   calendar: {
     title: "Akademik Takvim",
     path: "/oibs/std/st_akademik_takvim.aspx",
@@ -1149,6 +1195,12 @@ function renderParsedView(category, parsed) {
   if (category.hideCount) els.moduleCount.textContent = "";
 }
 
+async function expireSession() {
+  clearSession();
+  await initLoginPage();
+  showError(t("Oturum süresi doldu, lütfen tekrar giriş yapın."));
+}
+
 async function openCategory(categoryKey, { semesterValue = null, filterValues = null, filterName = null, retried = false } = {}) {
   const category = CATEGORIES[categoryKey];
   if (!category) return;
@@ -1161,6 +1213,23 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
   setModuleLoading(true);
 
   try {
+    // Kendi yükleyicisi olan modüller (ör. PDF belgesi) HTML ayrıştırma akışını kullanmaz.
+    if (category.load) {
+      els.moduleContent.replaceChildren();
+      renderSemesterSelect();
+      renderModuleFilters();
+      els.moduleCount.textContent = "";
+      const loaded = await category.load();
+      if (activeCategoryKey !== categoryKey) return;
+      if (loaded.expired) {
+        await expireSession();
+        return;
+      }
+      activeFormState = null;
+      currentView = { category, parsed: loaded };
+      renderParsedView(category, loaded);
+      return;
+    }
     let result;
     if ((semesterValue || Object.keys(activeFilterValues).length) && activeFormState) {
       const formData = new URLSearchParams({
@@ -1188,9 +1257,7 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
     const doc = parseHtml(html);
 
     if (isLoginPage(doc, result.finalUrl)) {
-      clearSession();
-      await initLoginPage();
-      showError(t("Oturum süresi doldu, lütfen tekrar giriş yapın."));
+      await expireSession();
       return;
     }
 
