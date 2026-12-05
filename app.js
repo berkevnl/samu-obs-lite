@@ -966,6 +966,7 @@ const CATEGORIES = {
     path: "/oibs/std/st_akademik_takvim.aspx",
     parse: (html) => parsePortalPage(html, "calendar"),
     render: renderPortalContent,
+    hideCount: true,
   },
   advisor: {
     title: "Danışman Bilgileri",
@@ -978,6 +979,7 @@ const CATEGORIES = {
     path: "/oibs/std/sinav_takvimi.aspx",
     parse: (html) => parsePortalPage(html, "exams"),
     render: renderPortalContent,
+    hideCount: true,
   },
   schedule: {
     title: "Ders Programım",
@@ -1055,9 +1057,11 @@ function renderParsedView(category, parsed) {
     clearStatus();
   }
   category.render(parsed);
+  // Bazı sayfalarda kayıt sayısı başlıkta gösterilmez.
+  if (category.hideCount) els.moduleCount.textContent = "";
 }
 
-async function openCategory(categoryKey, { semesterValue = null, filterValues = null, filterName = null } = {}) {
+async function openCategory(categoryKey, { semesterValue = null, filterValues = null, filterName = null, retried = false } = {}) {
   const category = CATEGORIES[categoryKey];
   if (!category) return;
 
@@ -1108,6 +1112,11 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
       // Sunucunun döndürdüğü seçim her zaman geçerlidir (ör. program değişince sınıf sıfırlanır).
       const selected = filter.options.find((option) => option.selected);
       if (selected) activeFilterValues[filter.name] = selected.value;
+    }
+    // Bölüm programı ilk GET'te tablo göstermeyebilir; seçili program/sınıfla bir kez daha istenir.
+    if (categoryKey === "departmentSchedule" && !parsed.hasData && !retried && parsed.selectOptions?.length) {
+      const first = parsed.selectOptions.find((filter) => filter.name === "cmbProgram") || parsed.selectOptions[0];
+      return openCategory(categoryKey, { filterValues: { ...activeFilterValues }, filterName: first.name, retried: true });
     }
     currentView = { category, parsed };
     renderParsedView(category, parsed);
