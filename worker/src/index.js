@@ -1,3 +1,7 @@
+// Gizlilik: Bu Worker istek gövdesini (şifre, form verileri) kaydetmez, loglamaz ve
+// önbelleğe almaz. Gövde yalnızca yönlendirme takibi için bellekte tutulur ve
+// istek bitince serbest bırakılır. Hata yanıtları gövde içeriğini yansıtmaz.
+// Observability kapalıdır (wrangler.toml).
 const TARGET_ORIGIN = "https://obs.samsun.edu.tr";
 const MAX_REDIRECTS = 5;
 
@@ -181,6 +185,8 @@ export default {
       responseHeaders.set("X-OBS-Set-Cookie", mergedCookies);
     }
 
+    // İstek gövdesi artık gerekli değil; referansı bırak.
+    payload = null;
     return new Response(upstreamRes.body, {
       status: upstreamRes.status,
       headers: responseHeaders,

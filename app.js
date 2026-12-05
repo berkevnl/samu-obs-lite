@@ -1,23 +1,39 @@
-import { parseGradesHtml } from "./parser.js";
+import { parseEnrolledCoursesHtml, parseGradesHtml, parsePortalPage, parseStudentOverviewHtml } from "./parser.js";
+import { getPref, setPref } from "./prefs.js";
+import { applyStaticTranslations, getLang, setLang, t } from "./i18n.js";
 
 const WORKER_BASE_URL = "https://samu-obs-lite-proxy.berkevnl.workers.dev";
 const OBS_ORIGIN = "https://obs.samsun.edu.tr";
 const LOGIN_PATH = "/oibs/std/login.aspx";
 const INDEX_PATH = "/oibs/std/index.aspx";
 const CAPTCHA_PATH = "/oibs/captcha/CaptchaImg.aspx";
-const GRADES_PATH = "/oibs/std/not_listesi_op.aspx";
 
+// Oturum verisi yalnızca sessionStorage'da tutulur ve çıkışta silinir.
+// Tema ve dil tercihleri çerezdedir ve çıkışta silinmez.
 const STORAGE_KEYS = {
   cookies: "obs_cookies",
   authenticated: "obs_authenticated",
+};
+const PREF_KEYS = {
+  theme: "samu_theme",
 };
 
 const els = {
   loginSection: document.getElementById("login-section"),
   dashboardSection: document.getElementById("dashboard-section"),
   categoryHub: document.getElementById("category-hub"),
-  gradesView: document.getElementById("grades-view"),
+  moduleView: document.getElementById("module-view"),
   logoutBtn: document.getElementById("logout-btn"),
+  themeToggle: document.getElementById("theme-toggle"),
+  langButtons: Array.from(document.querySelectorAll("[data-lang]")),
+  welcomeName: document.getElementById("welcome-name"),
+  studentNumber: document.getElementById("student-number"),
+  profileImage: document.getElementById("profile-image"),
+  profileFallback: document.getElementById("profile-fallback"),
+  overviewAgno: document.getElementById("overview-agno"),
+  overviewRegistration: document.getElementById("overview-registration"),
+  overviewTerm: document.getElementById("overview-term"),
+  overviewLearning: document.getElementById("overview-learning"),
   loginForm: document.getElementById("login-form"),
   loginError: document.getElementById("login-error"),
   loginSubmitBtn: document.getElementById("login-submit-btn"),
@@ -26,20 +42,15 @@ const els = {
   captchaImg: document.getElementById("captcha-img"),
   captchaCode: document.getElementById("captcha-code"),
   refreshCaptchaBtn: document.getElementById("refresh-captcha-btn"),
-  openGradesBtn: document.getElementById("open-grades-btn"),
   backToCategoriesBtn: document.getElementById("back-to-categories-btn"),
+  moduleTitle: document.getElementById("module-title"),
+  moduleCount: document.getElementById("module-count"),
+  semesterWrap: document.getElementById("semester-wrap"),
   semesterSelect: document.getElementById("semester-select"),
+  moduleFilters: document.getElementById("module-filters"),
   statusBanner: document.getElementById("status-banner"),
-  gradesLoading: document.getElementById("grades-loading"),
-  courseCount: document.getElementById("course-count"),
-  coursesList: document.getElementById("courses-list"),
-  inspectPathForm: document.getElementById("inspect-path-form"),
-  inspectPathInput: document.getElementById("inspect-path-input"),
-  discoveredLinks: document.getElementById("discovered-links"),
-  inspectOutputWrap: document.getElementById("inspect-output-wrap"),
-  inspectMeta: document.getElementById("inspect-meta"),
-  inspectHtmlPreview: document.getElementById("inspect-html-preview"),
-  copyInspectHtmlBtn: document.getElementById("copy-inspect-html-btn"),
+  moduleLoading: document.getElementById("module-loading"),
+  moduleContent: document.getElementById("module-content"),
 };
 
 let loginHiddenTokens = {
@@ -47,12 +58,150 @@ let loginHiddenTokens = {
   viewStateGenerator: "",
   requestVerificationToken: "",
 };
-let gradesFormState = null;
+let activeCategoryKey = null;
+let activeFormState = null;
+let activeFilterValues = {};
 let captchaObjectUrl = null;
-let lastInspectedHtml = "";
+let profileObjectUrl = null;
+let dashboardOverview = {};
+let dashboardHomeHtml = "";
+let overviewLoading = false;
+let currentView = null; // { category, parsed } — dil değişince yeniden çizmek için
 
 function getStoredCookies() {
   return sessionStorage.getItem(STORAGE_KEYS.cookies) || "";
+}
+
+function getTheme() {
+  return document.body.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  document.body.dataset.theme = isDark ? "dark" : "light";
+  els.themeToggle.textContent = isDark ? t("Açık tema") : t("Koyu tema");
+  els.themeToggle.setAttribute("aria-pressed", String(isDark));
+}
+
+function updateLangButtons() {
+  const current = getLang();
+  for (const button of els.langButtons) {
+    const active = button.dataset.lang === current;
+    button.setAttribute("aria-pressed", String(active));
+    button.classList.toggle("is-active", active);
+  }
+}
+
+function renderOverview() {
+  els.welcomeName.textContent = dashboardOverview.name || t("Öğrenci");
+  // Öğrenci numarası etiketi seçili dile göre yazılır.
+  const number = dashboardOverview.studentNumber || "";
+  els.studentNumber.textContent = number ? `${t("Öğrenci Numarası")}: ${number}` : "";
+  els.studentNumber.classList.toggle("hidden", !number);
+  const fields = [
+    [els.overviewAgno, "agno"],
+    [els.overviewRegistration, "registrationDate"],
+    [els.overviewTerm, "activeTerm"],
+    [els.overviewLearning, "learningInfo"],
+  ];
+  for (const [element, key] of fields) {
+    element.textContent = dashboardOverview[key] || t(overviewLoading ? "Yükleniyor…" : "OBS verisi yok");
+  }
+}
+
+async function setProfilePhoto(src) {
+  if (!src) return;
+  if (src.startsWith("data:image/")) {
+    els.profileImage.src = src;
+    els.profileImage.classList.remove("hidden");
+    els.profileFallback.classList.add("hidden");
+    return;
+  }
+
+  try {
+    const imageUrl = new URL(src, `${OBS_ORIGIN}${INDEX_PATH}`);
+    if (imageUrl.origin !== OBS_ORIGIN) return;
+    const { response } = await obsFetch(`${imageUrl.pathname}${imageUrl.search}`, {
+      method: "GET",
+      refererPath: INDEX_PATH,
+    });
+    if (!response.ok || !response.headers.get("Content-Type")?.startsWith("image/")
+      || sessionStorage.getItem(STORAGE_KEYS.authenticated) !== "1") return;
+    if (profileObjectUrl) URL.revokeObjectURL(profileObjectUrl);
+    profileObjectUrl = URL.createObjectURL(await response.blob());
+    els.profileImage.src = profileObjectUrl;
+    els.profileImage.classList.remove("hidden");
+    els.profileFallback.classList.add("hidden");
+  } catch {
+    // The initials remain visible if OBS does not provide a profile image.
+  }
+}
+
+function updateDashboardOverview(html) {
+  const overview = parseStudentOverviewHtml(html);
+  const name = overview.name || t("Öğrenci");
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("tr-TR");
+  els.profileFallback.textContent = initials || "Ö";
+  void setProfilePhoto(overview.photoSrc);
+  dashboardOverview = Object.fromEntries(Object.entries({ ...dashboardOverview, ...overview }).filter(([, value]) => Boolean(value)));
+  renderOverview();
+  return overview;
+}
+
+async function loadDashboardOverview(homeHtml = dashboardHomeHtml) {
+  overviewLoading = true;
+  renderOverview();
+  const matchesStudentOverview = ({ label, path }) =>
+    /agno|gano|transkript|öğrenci[_\s-]?bilgi|ogrenci[_\s-]?bilgi|kişisel bilgi|öğrenim bilgi|akademik bilgi|özlük|profil/.test(`${label} ${path}`.toLocaleLowerCase("tr-TR"));
+  const isKnownCategory = ({ path }) => Object.values(CATEGORIES).some((category) => category.path === path);
+  const homeTargets = homeHtml ? extractNavigationTargets(parseHtml(homeHtml), INDEX_PATH) : [];
+  const frameTargets = homeTargets.filter(({ label }) => label.startsWith("iframe:")).slice(0, 3);
+  const frameResults = await Promise.allSettled(frameTargets.map(({ path }) =>
+    obsFetch(path, { method: "GET", refererPath: INDEX_PATH }).then(async (result) => ({ ...result, html: await result.response.text() }))
+  ));
+  const framePages = frameResults
+    .filter((result) => result.status === "fulfilled" && !isLoginPage(parseHtml(result.value.html), result.value.finalUrl))
+    .map((result) => result.value);
+  const nestedTargets = framePages.flatMap(({ html, finalUrl }) => extractNavigationTargets(parseHtml(html), finalUrl));
+  const targets = [...homeTargets, ...nestedTargets]
+    .filter((target) => matchesStudentOverview(target) && !isKnownCategory(target))
+    .filter((target, index, all) => all.findIndex((candidate) => candidate.path === target.path) === index)
+    .slice(0, 4);
+  const requests = await Promise.allSettled([
+    obsFetch(CATEGORIES.grades.path, { method: "GET", refererPath: INDEX_PATH }).then(async (result) => ({ ...result, html: await result.response.text() })),
+    obsFetch(CATEGORIES.enrolled.path, { method: "GET", refererPath: INDEX_PATH }).then(async (result) => ({ ...result, html: await result.response.text() })),
+    ...targets.map(({ path }) => obsFetch(path, { method: "GET", refererPath: INDEX_PATH }).then(async (result) => ({ ...result, html: await result.response.text() }))),
+  ]);
+  const gradeResult = requests[0].status === "fulfilled" ? requests[0].value : null;
+  const enrolledResult = requests[1].status === "fulfilled" ? requests[1].value : null;
+  const gradePage = gradeResult && !isLoginPage(parseHtml(gradeResult.html), gradeResult.finalUrl)
+    ? parseGradesHtml(gradeResult.html)
+    : null;
+  const enrolledPage = enrolledResult && !isLoginPage(parseHtml(enrolledResult.html), enrolledResult.finalUrl)
+    ? parseEnrolledCoursesHtml(enrolledResult.html)
+    : null;
+  const gradeOverview = gradeResult && gradePage ? parseStudentOverviewHtml(gradeResult.html) : {};
+  const enrolledOverview = enrolledResult && enrolledPage ? parseStudentOverviewHtml(enrolledResult.html) : {};
+  const extraOverviews = [
+    ...framePages.map(({ html }) => parseStudentOverviewHtml(html)),
+    ...requests.slice(2)
+    .filter((result) => result.status === "fulfilled" && !isLoginPage(parseHtml(result.value.html), result.value.finalUrl))
+    .map((result) => parseStudentOverviewHtml(result.value.html)),
+  ];
+  const extraValue = (key) => extraOverviews.map((overview) => overview[key]).find(Boolean) || "";
+
+  dashboardOverview = {
+    ...dashboardOverview,
+    agno: gradeOverview.agno || enrolledOverview.agno || extraValue("agno") || dashboardOverview.agno,
+    registrationDate: gradeOverview.registrationDate || enrolledOverview.registrationDate || extraValue("registrationDate") || dashboardOverview.registrationDate,
+    activeTerm: (gradePage?.semesters.find((semester) => semester.value === gradePage.selectedSemester)?.label)
+      || (enrolledPage?.semesters.find((semester) => semester.value === enrolledPage.selectedSemester)?.label)
+      || gradeOverview.activeTerm || enrolledOverview.activeTerm || extraValue("activeTerm") || dashboardOverview.activeTerm,
+    learningInfo: gradeOverview.learningInfo || enrolledOverview.learningInfo
+      || enrolledPage?.courses.find((course) => course.program)?.program || extraValue("learningInfo") || dashboardOverview.learningInfo,
+  };
+  overviewLoading = false;
+  renderOverview();
 }
 
 function setStoredCookies(cookieStr) {
@@ -64,8 +213,22 @@ function setStoredCookies(cookieStr) {
 function clearSession() {
   sessionStorage.removeItem(STORAGE_KEYS.cookies);
   sessionStorage.removeItem(STORAGE_KEYS.authenticated);
-  gradesFormState = null;
-  lastInspectedHtml = "";
+  activeCategoryKey = null;
+  activeFormState = null;
+  activeFilterValues = {};
+  currentView = null;
+  dashboardHomeHtml = "";
+  dashboardOverview = {};
+  overviewLoading = false;
+  if (profileObjectUrl) URL.revokeObjectURL(profileObjectUrl);
+  profileObjectUrl = null;
+  els.profileImage.removeAttribute("src");
+  els.profileImage.classList.add("hidden");
+  els.profileFallback.classList.remove("hidden");
+  els.studentNumber.textContent = "";
+  els.studentNumber.classList.add("hidden");
+  els.profileFallback.textContent = "Ö";
+  renderOverview();
 }
 
 function showError(message) {
@@ -90,28 +253,33 @@ function clearStatus() {
 
 function setLoginLoading(isLoading) {
   els.loginSubmitBtn.disabled = isLoading;
-  els.loginSubmitBtn.textContent = isLoading ? "Giriş yapılıyor..." : "Giriş Yap";
+  els.loginSubmitBtn.textContent = isLoading ? t("Giriş yapılıyor...") : t("Giriş Yap");
 }
 
-function setGradesLoading(isLoading) {
+function setModuleLoading(isLoading) {
   els.semesterSelect.disabled = isLoading;
-  els.gradesLoading.classList.toggle("hidden", !isLoading);
-  els.coursesList.classList.toggle("opacity-50", isLoading);
+  els.moduleLoading.classList.toggle("hidden", !isLoading);
+  els.moduleContent.classList.toggle("opacity-50", isLoading);
 }
 
 function showDashboardHub() {
+  activeCategoryKey = null;
+  activeFormState = null;
+  activeFilterValues = {};
+  currentView = null;
   els.loginSection.classList.add("hidden");
   els.dashboardSection.classList.remove("hidden");
   els.categoryHub.classList.remove("hidden");
-  els.gradesView.classList.add("hidden");
+  els.moduleView.classList.add("hidden");
   els.logoutBtn.classList.remove("hidden");
 }
 
-function showGradesView() {
+function showModuleView(title) {
+  els.moduleTitle.textContent = title;
   els.loginSection.classList.add("hidden");
   els.dashboardSection.classList.remove("hidden");
   els.categoryHub.classList.add("hidden");
-  els.gradesView.classList.remove("hidden");
+  els.moduleView.classList.remove("hidden");
   els.logoutBtn.classList.remove("hidden");
 }
 
@@ -138,6 +306,33 @@ async function obsFetch(path, { method = "GET", body = null, headers = {}, refer
   return { response, finalUrl };
 }
 
+// OBS giriş sonrası, otomatik gönderilen bir form içeren ara sayfa (redirect.aspx) döndürebilir.
+// Ana sayfaya ulaşana kadar bu formları (en fazla birkaç kez) gönderir. Diğer formlara dokunmaz.
+async function followAutoPostForms(initialHtml, initialUrl) {
+  let html = initialHtml;
+  let url = initialUrl;
+  for (let step = 0; step < 3; step += 1) {
+    const doc = parseHtml(html);
+    const form = doc.querySelector("form[action]");
+    if (!form || !/redirect\.aspx/i.test(form.getAttribute("action") || "")) break;
+
+    const fields = new URLSearchParams();
+    for (const input of form.querySelectorAll("input[name]")) {
+      fields.set(input.name, input.value || "");
+    }
+    const target = new URL(form.getAttribute("action"), `${OBS_ORIGIN}${url}`);
+    const result = await obsFetch(`${target.pathname}${target.search}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: fields.toString(),
+      refererPath: url,
+    });
+    html = await result.response.text();
+    url = result.finalUrl;
+  }
+  return { html, finalUrl: url };
+}
+
 function parseHtml(htmlText) {
   return new DOMParser().parseFromString(htmlText, "text/html");
 }
@@ -158,6 +353,11 @@ function isLoginPage(doc, finalUrl) {
   );
 }
 
+function isSecurityQuestionError(doc) {
+  const message = doc.getElementById("lblSonuclar")?.textContent?.toLocaleLowerCase("tr-TR") || "";
+  return /güvenlik|captcha|doğrulama kodu/.test(message);
+}
+
 async function loadCaptchaImage() {
   const { response } = await obsFetch(`${CAPTCHA_PATH}?t=${Date.now()}`, {
     method: "GET",
@@ -165,7 +365,7 @@ async function loadCaptchaImage() {
   });
 
   if (!response.ok) {
-    throw new Error(`Güvenlik kodu yüklenemedi (HTTP ${response.status}).`);
+    throw new Error(t("Güvenlik kodu yüklenemedi (HTTP {status}).", { status: response.status }));
   }
 
   const blob = await response.blob();
@@ -185,14 +385,14 @@ async function initLoginPage() {
   try {
     const { response } = await obsFetch(LOGIN_PATH, { method: "GET" });
     if (!response.ok) {
-      throw new Error(`OBS giriş sayfası alınamadı (HTTP ${response.status}).`);
+      throw new Error(t("OBS giriş sayfası alınamadı (HTTP {status}).", { status: response.status }));
     }
     const html = await response.text();
     const doc = parseHtml(html);
     loginHiddenTokens = extractHiddenTokens(doc);
     await loadCaptchaImage();
   } catch (err) {
-    showError(err.message || "OBS bağlantısı başlatılamadı.");
+    showError(err.message || t("OBS bağlantısı başlatılamadı."));
   }
 }
 
@@ -230,240 +430,637 @@ function extractNavigationTargets(doc, basePath) {
   return targets;
 }
 
-function renderDiscoveredLinks(doc, baseUrl) {
-  const targets = extractNavigationTargets(doc, baseUrl);
-  els.discoveredLinks.innerHTML = "";
+// ---------------------------------------------------------------------------
+// Görünüm yardımcıları
+// ---------------------------------------------------------------------------
 
-  for (const item of targets) {
-    const li = document.createElement("li");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className =
-      "w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs hover:border-slate-400 hover:bg-slate-100";
-
-    const titleEl = document.createElement("div");
-    titleEl.className = "truncate font-medium text-slate-800";
-    titleEl.textContent = item.label;
-
-    const pathEl = document.createElement("div");
-    pathEl.className = "truncate font-mono text-[11px] text-slate-500";
-    pathEl.textContent = item.path;
-
-    btn.append(titleEl, pathEl);
-    btn.addEventListener("click", () => inspectObsPath(item.path, baseUrl));
-    li.appendChild(btn);
-    els.discoveredLinks.appendChild(li);
-  }
-}
-
-async function inspectObsPath(path, refererPath = INDEX_PATH, { showOutput = true } = {}) {
-  const normalized = path.startsWith("/") ? path : `/${path}`;
-  const { response, finalUrl } = await obsFetch(normalized, {
-    method: "GET",
-    refererPath,
-  });
-  const html = await response.text();
-  const doc = parseHtml(html);
-
-  if (isLoginPage(doc, finalUrl)) {
-    clearSession();
-    await initLoginPage();
-    showError("Oturum süresi doldu, lütfen tekrar giriş yapın.");
-    return false;
-  }
-
-  renderDiscoveredLinks(doc, finalUrl);
-  if (showOutput) {
-    lastInspectedHtml = html;
-    els.inspectOutputWrap.classList.remove("hidden");
-    els.inspectMeta.textContent = `Yol: ${finalUrl} | Boyut: ${html.length} karakter`;
-    els.inspectHtmlPreview.textContent = html;
-  }
-  return true;
-}
+// Harf notu rengi başarıya göre: AA/BA yeşil, BB turkuaz, CB sarı, CC turuncu, DC/DD pembe-kırmızı, başarısız kırmızı.
+const LETTER_TONES = {
+  green: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  teal: "bg-teal-50 text-teal-700 ring-teal-200",
+  yellow: "bg-yellow-50 text-yellow-800 ring-yellow-300",
+  orange: "bg-orange-50 text-orange-700 ring-orange-200",
+  rose: "bg-rose-50 text-rose-700 ring-rose-200",
+  red: "bg-red-50 text-red-700 ring-red-200",
+  neutral: "bg-slate-100 text-slate-600 ring-slate-200",
+};
 
 function getLetterBadgeClasses(letter) {
-  const normalized = (letter || "").toUpperCase();
-  if (["AA", "BA", "BB", "CB", "CC"].includes(normalized)) {
-    return "bg-emerald-100 text-emerald-800 border-emerald-200";
-  }
-  if (["DC", "DD"].includes(normalized)) {
-    return "bg-amber-100 text-amber-800 border-amber-200";
-  }
-  if (["FD", "FF", "DZ", "YZ", "FZ"].includes(normalized)) {
-    return "bg-red-100 text-red-800 border-red-200";
-  }
-  return "bg-slate-100 text-slate-600 border-slate-200";
+  const tones = {
+    AA: "green", BA: "green",
+    BB: "teal",
+    CB: "yellow",
+    CC: "orange",
+    DC: "rose", DD: "rose",
+    FD: "red", FF: "red", FZ: "red", DZ: "red", YZ: "red",
+  };
+  return LETTER_TONES[tones[(letter || "").toUpperCase()] || "neutral"];
 }
 
-function getStatusClasses(resultStatus, passStatus) {
+function getStatusPillClasses(resultStatus, passStatus) {
   const passLower = (passStatus || "").toLowerCase();
   if (passLower.includes("geçti")) {
-    return "text-emerald-700";
+    return "bg-emerald-50 text-emerald-700";
   }
   if (passLower.includes("kaldı") || passLower.includes("devamsız")) {
-    return "text-red-700";
+    return "bg-red-50 text-red-700";
   }
   if ((resultStatus || "").toLowerCase().includes("sonuçlandırılmadı")) {
-    return "text-amber-700";
+    return "bg-amber-50 text-amber-700";
   }
-  return "text-slate-600";
+  return "bg-slate-100 text-slate-600";
 }
 
-function createCourseCard(course) {
-  const card = document.createElement("article");
-  card.className =
-    "rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300";
+function createEmptyBox(message) {
+  const box = document.createElement("div");
+  box.className = "flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center";
 
-  const topRow = document.createElement("div");
-  topRow.className = "flex flex-wrap items-start justify-between gap-3";
+  const icon = document.createElement("span");
+  icon.className = "flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500";
+  icon.setAttribute("aria-hidden", "true");
+  icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-6 w-6"><path stroke-linecap="round" stroke-linejoin="round" d="M4 13.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4.5M4 13.5 6.5 5.8A2 2 0 0 1 8.4 4.5h7.2a2 2 0 0 1 1.9 1.3L20 13.5M4 13.5h4.5l1 2h5l1-2H20"/></svg>';
 
-  const titleWrap = document.createElement("div");
-  titleWrap.className = "min-w-0 flex-1";
+  const text = document.createElement("p");
+  text.className = "max-w-sm text-sm text-slate-600";
+  text.textContent = message;
 
-  const metaLine = document.createElement("div");
-  metaLine.className = "flex flex-wrap items-center gap-2";
-
-  const codeBadge = document.createElement("span");
-  codeBadge.className =
-    "rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700";
-  codeBadge.textContent = course.code;
-
-  const branchText = document.createElement("span");
-  branchText.className = "text-xs text-slate-500";
-  branchText.textContent = `Şube ${course.branch}`;
-
-  const statusText = document.createElement("span");
-  statusText.className = `text-xs font-medium ${getStatusClasses(
-    course.resultStatus,
-    course.passStatus
-  )}`;
-  statusText.textContent =
-    course.passStatus && course.passStatus !== "--"
-      ? `${course.resultStatus} · ${course.passStatus}`
-      : course.resultStatus;
-
-  metaLine.append(codeBadge, branchText, statusText);
-
-  const courseName = document.createElement("h3");
-  courseName.className = "mt-1.5 text-base font-semibold text-slate-900";
-  courseName.textContent = course.name;
-
-  titleWrap.append(metaLine, courseName);
-
-  const gradeSummary = document.createElement("div");
-  gradeSummary.className = "flex shrink-0 items-center gap-3";
-
-  const avgBox = document.createElement("div");
-  avgBox.className = "text-right";
-
-  const avgLabel = document.createElement("div");
-  avgLabel.className = "text-[11px] uppercase tracking-wide text-slate-400";
-  avgLabel.textContent = "Ort";
-
-  const avgValue = document.createElement("div");
-  avgValue.className = "text-sm font-semibold text-slate-800";
-  avgValue.textContent = course.average || "--";
-
-  avgBox.append(avgLabel, avgValue);
-
-  const letterBadge = document.createElement("div");
-  letterBadge.className = `flex h-10 min-w-[2.75rem] items-center justify-center rounded-lg border px-2 text-sm font-bold ${getLetterBadgeClasses(
-    course.letterGrade
-  )}`;
-  letterBadge.textContent = course.letterGrade || "--";
-
-  gradeSummary.append(avgBox, letterBadge);
-  topRow.append(titleWrap, gradeSummary);
-
-  const examsRow = document.createElement("div");
-  examsRow.className = "mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3";
-
-  if (course.exams.length === 0) {
-    const emptyExam = document.createElement("span");
-    emptyExam.className = "text-xs text-slate-400";
-    emptyExam.textContent = "Henüz sınav notu girilmedi";
-    examsRow.appendChild(emptyExam);
-  } else {
-    for (const exam of course.exams) {
-      const pill = document.createElement("span");
-      pill.className =
-        "inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700";
-
-      const labelEl = document.createElement("span");
-      labelEl.className = "text-slate-500";
-      labelEl.textContent = `${exam.label}:`;
-
-      const scoreEl = document.createElement("span");
-      scoreEl.className = "font-semibold text-slate-900";
-      scoreEl.textContent = exam.score;
-
-      pill.append(labelEl, scoreEl);
-      examsRow.appendChild(pill);
-    }
-  }
-
-  card.append(topRow, examsRow);
-  return card;
+  box.append(icon, text);
+  return box;
 }
 
-function renderParsedGrades(parsed) {
-  gradesFormState = parsed.formState;
+const STAT_ICONS = {
+  courses: { color: "text-blue-600", path: '<path stroke-linecap="round" stroke-linejoin="round" d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v17H7.5A2.5 2.5 0 0 0 5 21.5V4.5Z"/><path stroke-linecap="round" d="M5 19.5A2.5 2.5 0 0 1 7.5 17H19"/>' },
+  credits: { color: "text-teal-600", path: '<circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" d="M15 9.2c-.5-.9-1.6-1.4-3-1.4-1.7 0-3 .8-3 2.1 0 3 6 1.5 6 4.4 0 1.2-1.4 2-3 2-1.5 0-2.6-.6-3.1-1.6M12 6.5v1.2M12 16.3v1.2"/>' },
+  akts: { color: "text-violet-600", path: '<circle cx="12" cy="9" r="5.5"/><path stroke-linejoin="round" d="M8.5 13.5 7 21l5-2.5 5 2.5-1.5-7.5"/>' },
+  graded: { color: "text-emerald-600", path: '<circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 12.2l2.4 2.4 4.6-4.8"/>' },
+};
 
-  els.semesterSelect.innerHTML = "";
-  for (const sem of parsed.semesters) {
-    const opt = document.createElement("option");
-    opt.value = sem.value;
-    opt.textContent = sem.label;
-    opt.selected = sem.value === parsed.selectedSemester;
-    els.semesterSelect.appendChild(opt);
+function createStatBox(label, value, iconKey) {
+  const box = document.createElement("div");
+  box.className = "rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200";
+
+  const valueEl = document.createElement("div");
+  valueEl.className = "text-2xl font-bold tracking-tight text-slate-900";
+  valueEl.textContent = String(value);
+
+  const labelEl = document.createElement("div");
+  labelEl.className = "mt-1 flex items-center gap-1.5 text-sm text-slate-500";
+  const icon = STAT_ICONS[iconKey];
+  if (icon) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", `h-4 w-4 shrink-0 ${icon.color}`);
+    svg.innerHTML = icon.path;
+    labelEl.appendChild(svg);
   }
-  els.semesterSelect.disabled = parsed.semesters.length === 0;
+  const text = document.createElement("span");
+  text.textContent = label;
+  labelEl.appendChild(text);
 
-  els.courseCount.textContent = `${parsed.courses.length} ders`;
-  els.coursesList.innerHTML = "";
+  box.append(valueEl, labelEl);
+  return box;
+}
 
+function createChip(label, value, { strong = false } = {}) {
+  const chip = document.createElement("span");
+  chip.className = "inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 text-xs ring-1 ring-inset ring-slate-200";
+
+  const labelEl = document.createElement("span");
+  labelEl.className = "text-slate-500";
+  labelEl.textContent = `${label}:`;
+
+  const valueEl = document.createElement("span");
+  valueEl.className = strong ? "font-semibold text-slate-900" : "font-medium text-slate-800";
+  valueEl.textContent = value;
+
+  chip.append(labelEl, valueEl);
+  return chip;
+}
+
+function createCardList() {
+  const list = document.createElement("div");
+  list.className = "grid gap-3";
+  return list;
+}
+
+function createLetterBadge(letter) {
+  const badge = document.createElement("div");
+  badge.className = `flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-base font-bold ring-1 ring-inset ${getLetterBadgeClasses(letter)}`;
+  badge.textContent = letter || "--";
+  return badge;
+}
+
+// ---------------------------------------------------------------------------
+// Modül görünümleri
+// ---------------------------------------------------------------------------
+
+function renderGradesContent(parsed) {
+  els.moduleCount.textContent = t("{n} ders", { n: parsed.courses.length });
   if (parsed.courses.length === 0) {
-    const emptyBox = document.createElement("div");
-    emptyBox.className =
-      "rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500";
-    emptyBox.textContent = "Bu dönem için listelenecek ders bulunamadı.";
-    els.coursesList.appendChild(emptyBox);
+    els.moduleContent.appendChild(createEmptyBox(t("Bu dönem için not kaydı bulunamadı.")));
     return;
   }
 
+  const list = createCardList();
+
   for (const course of parsed.courses) {
-    els.coursesList.appendChild(createCourseCard(course));
+    const card = document.createElement("article");
+    card.className = "rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 transition hover:shadow-md";
+
+    const topRow = document.createElement("div");
+    topRow.className = "flex items-start justify-between gap-4";
+
+    const info = document.createElement("div");
+    info.className = "min-w-0 flex-1";
+
+    const metaLine = document.createElement("div");
+    metaLine.className = "flex flex-wrap items-center gap-2 text-xs";
+
+    const codeBadge = document.createElement("span");
+    codeBadge.className = "rounded-md bg-slate-100 px-2 py-0.5 font-mono font-semibold text-slate-700";
+    codeBadge.textContent = course.code;
+
+    const branchText = document.createElement("span");
+    branchText.className = "text-slate-500";
+    branchText.textContent = `${t("Şube")} ${course.branch}`;
+
+    const statusPill = document.createElement("span");
+    statusPill.className = `rounded-full px-2.5 py-0.5 font-medium ${getStatusPillClasses(course.resultStatus, course.passStatus)}`;
+    statusPill.textContent = course.passStatus && course.passStatus !== "--"
+      ? `${course.resultStatus} · ${course.passStatus}`
+      : course.resultStatus;
+
+    metaLine.append(codeBadge, branchText, statusPill);
+
+    const courseName = document.createElement("h3");
+    courseName.className = "mt-2 text-base font-semibold leading-snug text-slate-900";
+    courseName.textContent = course.name;
+
+    info.append(metaLine, courseName);
+
+    const summary = document.createElement("div");
+    summary.className = "flex shrink-0 items-center gap-4";
+
+    const avgBox = document.createElement("div");
+    avgBox.className = "text-right";
+
+    const avgLabel = document.createElement("div");
+    avgLabel.className = "text-xs text-slate-500";
+    avgLabel.textContent = t("Ortalama");
+
+    const avgValue = document.createElement("div");
+    avgValue.className = "text-lg font-semibold text-slate-900";
+    avgValue.textContent = course.average || "--";
+
+    avgBox.append(avgLabel, avgValue);
+    summary.append(avgBox, createLetterBadge(course.letterGrade));
+    topRow.append(info, summary);
+
+    card.appendChild(topRow);
+
+    if (course.exams.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "mt-4 border-t border-slate-100 pt-3 text-xs text-slate-400";
+      empty.textContent = t("Henüz sınav notu girilmedi");
+      card.appendChild(empty);
+    } else {
+      const examGrid = document.createElement("div");
+      examGrid.className = "mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 sm:grid-cols-4";
+      for (const exam of course.exams) {
+        const tile = document.createElement("div");
+        tile.className = "rounded-xl bg-slate-50 px-3 py-2.5";
+
+        const labelEl = document.createElement("div");
+        labelEl.className = "text-xs text-slate-500";
+        labelEl.textContent = t(exam.label);
+
+        const scoreEl = document.createElement("div");
+        scoreEl.className = "mt-0.5 text-sm font-semibold text-slate-900";
+        scoreEl.textContent = exam.score;
+
+        tile.append(labelEl, scoreEl);
+        examGrid.appendChild(tile);
+      }
+      card.appendChild(examGrid);
+    }
+
+    list.appendChild(card);
+  }
+
+  els.moduleContent.appendChild(list);
+}
+
+function renderEnrolledContent(parsed) {
+  els.moduleCount.textContent = t("{n} ders", { n: parsed.summary.totalCourses });
+
+  const statsGrid = document.createElement("div");
+  statsGrid.className = "grid grid-cols-2 gap-3 sm:grid-cols-4";
+  statsGrid.append(
+    createStatBox(t("Toplam Ders"), parsed.summary.totalCourses, "courses"),
+    createStatBox(t("Toplam Kredi"), parsed.summary.totalCredits, "credits"),
+    createStatBox(t("Toplam AKTS"), parsed.summary.totalAkts, "akts"),
+    createStatBox(t("Sonuçlanan"), parsed.summary.gradedCourses, "graded")
+  );
+  els.moduleContent.appendChild(statsGrid);
+
+  if (parsed.courses.length === 0) {
+    els.moduleContent.appendChild(createEmptyBox(t("Bu dönem için alınan ders bulunamadı.")));
+    return;
+  }
+
+  const list = createCardList();
+
+  for (const course of parsed.courses) {
+    const card = document.createElement("article");
+    card.className = "rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 transition hover:shadow-md";
+
+    const topRow = document.createElement("div");
+    topRow.className = "flex items-start justify-between gap-4";
+
+    const info = document.createElement("div");
+    info.className = "min-w-0 flex-1";
+
+    const codeBadge = document.createElement("span");
+    codeBadge.className = "rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700";
+    codeBadge.textContent = course.code;
+
+    const title = document.createElement("h3");
+    title.className = "mt-2 text-base font-semibold leading-snug text-slate-900";
+    title.textContent = course.name;
+
+    const subInfo = document.createElement("p");
+    subInfo.className = "mt-1 text-sm text-slate-600";
+    subInfo.textContent = [course.instructor, course.program].filter(Boolean).join(" · ");
+
+    info.append(codeBadge, title, subInfo);
+    topRow.append(info, createLetterBadge(course.grade));
+
+    const details = document.createElement("div");
+    details.className = "mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4";
+    details.append(
+      createChip(t("Şube"), course.branch || "--"),
+      createChip(t("Kredi"), course.credit),
+      createChip(t("AKTS"), course.akts),
+      createChip("T+U", course.tu)
+    );
+
+    card.append(topRow, details);
+    list.appendChild(card);
+  }
+
+  els.moduleContent.appendChild(list);
+}
+
+function renderPortalContent(parsed) {
+  const count = parsed.profile.length || parsed.count;
+  els.moduleCount.textContent = parsed.profile.length ? t("{n} bilgi", { n: count }) : t("{n} kayıt", { n: count });
+
+  if (parsed.profile.length) {
+    // Tek kutu, her satırda solda etiket ve sağda değer.
+    const profile = document.createElement("dl");
+    profile.className = "divide-y divide-slate-200 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200";
+    for (const item of parsed.profile) {
+      const row = document.createElement("div");
+      row.className = "flex flex-col gap-1 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6";
+      const label = document.createElement("dt");
+      label.className = "text-sm text-slate-500";
+      label.textContent = t(item.label);
+      const value = document.createElement("dd");
+      value.className = "break-words text-base font-medium text-slate-900 sm:text-right";
+      value.textContent = item.value;
+      row.append(label, value);
+      profile.appendChild(row);
+    }
+    els.moduleContent.appendChild(profile);
+  }
+
+  if (parsed.tables.length === 0 && parsed.profile.length === 0) {
+    els.moduleContent.appendChild(createEmptyBox(t("Bu sayfada gösterilecek kayıt bulunamadı.")));
+    return;
+  }
+
+  for (const tableData of parsed.tables) {
+    const section = document.createElement("section");
+    section.className = "overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200";
+    if (tableData.title) {
+      const heading = document.createElement("h3");
+      heading.className = "border-b border-slate-100 px-5 py-4 text-base font-semibold text-slate-900";
+      heading.textContent = t(tableData.title);
+      section.appendChild(heading);
+    }
+
+    const scroll = document.createElement("div");
+    scroll.className = "overflow-x-auto";
+    const table = document.createElement("table");
+    table.className = "min-w-full text-left text-sm";
+    if (tableData.headers.length) {
+      const thead = document.createElement("thead");
+      thead.className = "bg-slate-50 text-xs font-semibold text-slate-600";
+      const tr = document.createElement("tr");
+      for (const header of tableData.headers) {
+        const th = document.createElement("th");
+        th.className = "whitespace-nowrap px-5 py-3";
+        th.textContent = header;
+        tr.appendChild(th);
+      }
+      thead.appendChild(tr);
+      table.appendChild(thead);
+    }
+    const tbody = document.createElement("tbody");
+    tbody.className = "divide-y divide-slate-100 text-slate-700";
+    for (const row of tableData.rows) {
+      const tr = document.createElement("tr");
+      tr.className = "transition hover:bg-slate-50";
+      for (const cell of row) {
+        const td = document.createElement("td");
+        td.className = "min-w-24 px-5 py-3 align-top";
+        td.textContent = cell || "—";
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    scroll.appendChild(table);
+    section.appendChild(scroll);
+    els.moduleContent.appendChild(section);
   }
 }
 
-async function fetchAndRenderGrades({ semesterValue = null } = {}) {
+function renderInternshipContent(parsed) {
+  if (parsed.tables.length || parsed.profile.length) {
+    renderPortalContent(parsed);
+    return;
+  }
+  els.moduleCount.textContent = t("Staj kaydı");
+  els.moduleContent.appendChild(createEmptyBox(t("OBS sayfasında görüntülenecek staj kaydı bulunmuyor.")));
+}
+
+// Ders Programım: yalnızca metinler çevrilir, düzen ve sınıflar değişmedi.
+function renderWeeklySchedule(parsed) {
+  const lessonCount = parsed.scheduleDays.reduce((total, day) => total + day.lessons.length, 0);
+  const activeDays = parsed.scheduleDays.filter((day) => day.lessons.length).length;
+  els.moduleCount.textContent = t("{n} ders · {m} gün", { n: lessonCount, m: activeDays });
+
+  if (!lessonCount) {
+    els.moduleContent.appendChild(createEmptyBox(t("Bu dönem için haftalık ders programı bulunamadı.")));
+    return;
+  }
+
+  const grid = document.createElement("div");
+  grid.className = "relative left-1/2 w-[calc(100vw-2rem)] max-w-[88rem] -translate-x-1/2 grid grid-cols-1 gap-3 lg:grid-cols-3 xl:grid-cols-5";
+  const dayPalette = [
+    { column: "border-blue-200 bg-blue-50/50", heading: "bg-blue-100/70", count: "text-blue-800", card: "border-blue-200 border-l-blue-700", time: "text-blue-800" },
+    { column: "border-emerald-200 bg-emerald-50/50", heading: "bg-emerald-100/70", count: "text-emerald-800", card: "border-emerald-200 border-l-emerald-700", time: "text-emerald-800" },
+    { column: "border-amber-200 bg-amber-50/60", heading: "bg-amber-100/70", count: "text-amber-800", card: "border-amber-200 border-l-amber-700", time: "text-amber-800" },
+    { column: "border-violet-200 bg-violet-50/50", heading: "bg-violet-100/70", count: "text-violet-800", card: "border-violet-200 border-l-violet-700", time: "text-violet-800" },
+    { column: "border-rose-200 bg-rose-50/50", heading: "bg-rose-100/70", count: "text-rose-800", card: "border-rose-200 border-l-rose-700", time: "text-rose-800" },
+  ];
+
+  for (const [dayIndex, day] of parsed.scheduleDays.entries()) {
+    const colors = dayPalette[dayIndex % dayPalette.length];
+    const column = document.createElement("section");
+    column.className = `min-w-0 overflow-hidden rounded-md border ${colors.column}`;
+
+    const heading = document.createElement("div");
+    heading.className = `flex items-center justify-between border-b border-white/80 px-3 py-2 ${colors.heading}`;
+    const dayName = document.createElement("h3");
+    dayName.className = "text-sm font-semibold text-slate-800";
+    dayName.textContent = t(day.name);
+    const dayCount = document.createElement("span");
+    dayCount.className = `rounded bg-white/80 px-1.5 py-0.5 text-[11px] ${colors.count}`;
+    dayCount.textContent = t("{n} ders", { n: day.lessons.length });
+    heading.append(dayName, dayCount);
+
+    const lessonList = document.createElement("div");
+    lessonList.className = "grid content-start gap-1.5 p-1.5";
+    if (!day.lessons.length) {
+      const empty = document.createElement("p");
+      empty.className = "px-2 py-3 text-xs text-slate-400";
+      empty.textContent = t("Ders yok");
+      lessonList.appendChild(empty);
+    }
+
+    for (const lesson of day.lessons) {
+      const card = document.createElement("article");
+      card.className = `rounded border border-l-[3px] bg-white/90 p-2.5 ${colors.card}`;
+
+      const timeRange = document.createElement("div");
+      timeRange.className = "grid grid-cols-2 gap-2 border-b border-slate-100 pb-1.5";
+      for (const [label, value] of [[t("Başlangıç"), lesson.startTime], [t("Bitiş"), lesson.endTime]]) {
+        if (!value) continue;
+        const timePart = document.createElement("div");
+        const timeLabel = document.createElement("span");
+        timeLabel.className = "block text-[9px] leading-tight text-slate-500";
+        timeLabel.textContent = label;
+        const timeValue = document.createElement("span");
+        timeValue.className = `mt-0.5 block text-[13px] font-semibold tabular-nums ${colors.time}`;
+        timeValue.textContent = value;
+        timePart.append(timeLabel, timeValue);
+        timeRange.appendChild(timePart);
+      }
+      card.appendChild(timeRange);
+
+      if (lesson.code || lesson.branch) {
+        const codeLine = document.createElement("div");
+        codeLine.className = "mt-1 flex flex-wrap items-center gap-1";
+        if (lesson.code) {
+          const code = document.createElement("span");
+          code.className = "font-mono text-[11px] font-semibold text-slate-800";
+          code.textContent = lesson.code;
+          codeLine.appendChild(code);
+        }
+        if (lesson.branch) {
+          const branch = document.createElement("span");
+          branch.className = "text-xs text-slate-500";
+          branch.textContent = `${t("Şube")} ${lesson.branch}`;
+          codeLine.appendChild(branch);
+        }
+        card.appendChild(codeLine);
+      }
+
+      const name = document.createElement("h4");
+      name.className = "mt-1 text-sm font-semibold leading-snug text-slate-900";
+      name.textContent = lesson.name || t("Ders adı belirtilmemiş");
+      card.appendChild(name);
+
+      for (const [label, value] of [[t("Derslik"), lesson.room], [t("Öğretim elemanı"), lesson.instructor]]) {
+        if (!value) continue;
+        const detail = document.createElement("p");
+        detail.className = "mt-1 flex flex-wrap gap-x-1 text-[11px] leading-snug text-slate-600";
+        const detailLabel = document.createElement("span");
+        detailLabel.className = "font-medium text-slate-500";
+        detailLabel.textContent = `${label}:`;
+        const detailValue = document.createElement("span");
+        detailValue.className = "break-words text-slate-800";
+        detailValue.textContent = value;
+        detail.append(detailLabel, detailValue);
+        card.appendChild(detail);
+      }
+
+      lessonList.appendChild(card);
+    }
+
+    column.append(heading, lessonList);
+    grid.appendChild(column);
+  }
+
+  els.moduleContent.appendChild(grid);
+}
+
+const CATEGORIES = {
+  grades: {
+    title: "Not Listesi",
+    path: "/oibs/std/not_listesi_op.aspx",
+    parse: parseGradesHtml,
+    render: renderGradesContent,
+  },
+  enrolled: {
+    title: "Alınan Dersler",
+    path: "/oibs/std/ogr_alinan_dersler.aspx",
+    parse: parseEnrolledCoursesHtml,
+    render: renderEnrolledContent,
+  },
+  announcements: {
+    title: "Duyurular",
+    path: "/oibs/std/announcement.aspx",
+    parse: (html) => parsePortalPage(html, "announcements"),
+    render: renderPortalContent,
+  },
+  calendar: {
+    title: "Akademik Takvim",
+    path: "/oibs/std/st_akademik_takvim.aspx",
+    parse: (html) => parsePortalPage(html, "calendar"),
+    render: renderPortalContent,
+    hideCount: true,
+  },
+  advisor: {
+    title: "Danışman Bilgileri",
+    path: "/oibs/std/ogr_danisman.aspx",
+    parse: (html) => parsePortalPage(html, "advisor"),
+    render: renderPortalContent,
+    hideCount: true,
+  },
+  exams: {
+    title: "Sınav Takvimi",
+    path: "/oibs/std/sinav_takvimi.aspx",
+    parse: (html) => parsePortalPage(html, "exams"),
+    render: renderPortalContent,
+    hideCount: true,
+  },
+  schedule: {
+    title: "Ders Programım",
+    path: "/oibs/std/std_time_table.aspx",
+    parse: (html) => parsePortalPage(html, "schedule"),
+    render: renderWeeklySchedule,
+  },
+  departmentSchedule: {
+    title: "Bölüm Ders Programı",
+    path: "/oibs/std/std_time_table_dep.aspx",
+    parse: (html) => parsePortalPage(html, "departmentSchedule"),
+    render: renderPortalContent,
+  },
+  attendance: {
+    title: "Devamsızlık Durumu",
+    path: "/oibs/std/ders_yoklama_durum.aspx",
+    parse: (html) => parsePortalPage(html, "attendance"),
+    render: renderPortalContent,
+  },
+  internship: {
+    title: "Staj Bilgileri",
+    path: "/oibs/std/staj_bilgileri.aspx",
+    parse: (html) => parsePortalPage(html, "internship"),
+    render: renderInternshipContent,
+  },
+};
+
+function renderSemesterSelect(semesters, selectedSemester) {
+  els.semesterSelect.innerHTML = "";
+  const hasSemesters = semesters && semesters.length > 0;
+  els.semesterWrap.classList.toggle("hidden", !hasSemesters);
+
+  if (!hasSemesters) return;
+
+  for (const sem of semesters) {
+    const opt = document.createElement("option");
+    opt.value = sem.value;
+    opt.textContent = sem.label;
+    opt.selected = sem.value === selectedSemester;
+    els.semesterSelect.appendChild(opt);
+  }
+}
+
+function renderModuleFilters(filters) {
+  els.moduleFilters.replaceChildren();
+  for (const filter of filters || []) {
+    if (!filter.options.length) continue;
+    const label = document.createElement("label");
+    label.className = "flex items-center gap-2 text-sm font-medium text-slate-600";
+    label.textContent = `${t(filter.label)}:`;
+    const select = document.createElement("select");
+    select.dataset.filterName = filter.name;
+    select.className = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800 focus:border-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700/20";
+    for (const optionData of filter.options) {
+      const option = document.createElement("option");
+      option.value = optionData.value;
+      option.textContent = optionData.label;
+      option.selected = (activeFilterValues[filter.name] ?? filter.options.find((item) => item.selected)?.value) === optionData.value;
+      select.appendChild(option);
+    }
+    label.appendChild(select);
+    els.moduleFilters.appendChild(label);
+  }
+}
+
+// Ayrıştırılmış sonucu ekrana basar. Hem ilk açılışta hem dil değişince kullanılır.
+function renderParsedView(category, parsed) {
+  renderSemesterSelect(parsed.semesters, parsed.selectedSemester);
+  renderModuleFilters(parsed.selectOptions);
+
+  els.moduleContent.innerHTML = "";
+  if (!parsed.hasData) {
+    showStatus(t("{title} içeriği sayfada bulunamadı.", { title: t(category.title) }));
+  } else {
+    clearStatus();
+  }
+  category.render(parsed);
+  // Bazı sayfalarda kayıt sayısı başlıkta gösterilmez.
+  if (category.hideCount) els.moduleCount.textContent = "";
+}
+
+async function openCategory(categoryKey, { semesterValue = null, filterValues = null, filterName = null, retried = false } = {}) {
+  const category = CATEGORIES[categoryKey];
+  if (!category) return;
+
+  if (activeCategoryKey !== categoryKey) activeFilterValues = {};
+  if (filterValues) activeFilterValues = { ...filterValues };
+  activeCategoryKey = categoryKey;
   clearStatus();
-  showGradesView();
-  setGradesLoading(true);
+  showModuleView(t(category.title));
+  setModuleLoading(true);
 
   try {
     let result;
-    if (semesterValue && gradesFormState) {
+    if ((semesterValue || Object.keys(activeFilterValues).length) && activeFormState) {
       const formData = new URLSearchParams({
-        __EVENTTARGET: "cmbDonemler",
+        ...activeFormState,
+        ...activeFilterValues,
+        __EVENTTARGET: semesterValue ? "cmbDonemler" : (filterName || Object.keys(activeFilterValues).at(-1) || ""),
         __EVENTARGUMENT: "",
-        __LASTFOCUS: "",
-        tabTAB_ClientState: gradesFormState.tabState,
-        __VIEWSTATE: gradesFormState.viewState,
-        __VIEWSTATEGENERATOR: gradesFormState.viewStateGenerator,
-        __VIEWSTATEENCRYPTED: gradesFormState.viewStateEncrypted,
-        cmbDonemler: semesterValue,
+        ...(semesterValue ? { cmbDonemler: semesterValue } : {}),
       });
 
-      result = await obsFetch(GRADES_PATH, {
+      result = await obsFetch(category.path, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: formData.toString(),
-        refererPath: GRADES_PATH,
+        refererPath: category.path,
       });
     } else {
-      result = await obsFetch(GRADES_PATH, {
+      result = await obsFetch(category.path, {
         method: "GET",
         refererPath: INDEX_PATH,
       });
@@ -475,21 +1072,46 @@ async function fetchAndRenderGrades({ semesterValue = null } = {}) {
     if (isLoginPage(doc, result.finalUrl)) {
       clearSession();
       await initLoginPage();
-      showError("Oturum süresi doldu, lütfen tekrar giriş yapın.");
+      showError(t("Oturum süresi doldu, lütfen tekrar giriş yapın."));
       return;
     }
 
-    const parsed = parseGradesHtml(html);
-    if (!parsed.hasTable) {
-      showStatus("Not tablosu sayfada bulunamadı.");
+    const parsed = category.parse(html);
+    activeFormState = parsed.formState || null;
+    for (const filter of parsed.selectOptions || []) {
+      // Sunucunun döndürdüğü seçim her zaman geçerlidir (ör. program değişince sınıf sıfırlanır).
+      const selected = filter.options.find((option) => option.selected);
+      if (selected) activeFilterValues[filter.name] = selected.value;
     }
-
-    renderParsedGrades(parsed);
+    // Bölüm programı ilk GET'te tablo göstermeyebilir; seçili program/sınıfla bir kez daha istenir.
+    if (categoryKey === "departmentSchedule" && !parsed.hasData && !retried && parsed.selectOptions?.length) {
+      const first = parsed.selectOptions.find((filter) => filter.name === "cmbProgram") || parsed.selectOptions[0];
+      return openCategory(categoryKey, { filterValues: { ...activeFilterValues }, filterName: first.name, retried: true });
+    }
+    currentView = { category, parsed };
+    renderParsedView(category, parsed);
   } catch (err) {
-    showStatus(`Notlar çekilirken hata oluştu: ${err.message}`);
+    showStatus(t("{title} yüklenirken hata oluştu: {msg}", { title: t(category.title), msg: err.message }));
   } finally {
-    setGradesLoading(false);
+    setModuleLoading(false);
   }
+}
+
+// Dil değiştiğinde açık modülü, mevcut veriyle yeniden çizer (ağ isteği yapmaz).
+function rerenderCurrentView() {
+  if (!currentView || els.moduleView.classList.contains("hidden")) return;
+  const { category, parsed } = currentView;
+  els.moduleTitle.textContent = t(category.title);
+  renderParsedView(category, parsed);
+}
+
+function setLanguage(nextLang) {
+  setLang(nextLang);
+  updateLangButtons();
+  applyStaticTranslations();
+  applyTheme(getTheme());
+  renderOverview();
+  rerenderCurrentView();
 }
 
 els.loginForm.addEventListener("submit", async (event) => {
@@ -501,7 +1123,7 @@ els.loginForm.addEventListener("submit", async (event) => {
   const secCode = els.captchaCode.value.trim();
 
   if (!username || !password || !secCode) {
-    showError("Lütfen tüm alanları doldurun.");
+    showError(t("Lütfen tüm alanları doldurun."));
     return;
   }
 
@@ -528,33 +1150,40 @@ els.loginForm.addEventListener("submit", async (event) => {
       refererPath: LOGIN_PATH,
     });
 
-    const html = await response.text();
+    const landed = await followAutoPostForms(await response.text(), finalUrl);
+    const html = landed.html;
     const doc = parseHtml(html);
 
-    if (isLoginPage(doc, finalUrl)) {
-      const obsErr = doc.querySelector("#lblSonuclar")?.textContent?.trim();
+    if (isLoginPage(doc, landed.finalUrl)) {
+      // OBS'nin kendi hata metni yerine sade, kendi mesajımız gösterilir.
       loginHiddenTokens = extractHiddenTokens(doc);
       els.captchaCode.value = "";
       await loadCaptchaImage();
-      showError(obsErr || "Giriş başarısız. Kullanıcı adı, şifre veya güvenlik kodunu kontrol edin.");
+      showError(t(isSecurityQuestionError(doc)
+        ? "Güvenlik sorusu hatalı."
+        : "Öğrenci numarası veya şifre geçersiz."));
       return;
     }
 
     els.password.value = "";
     els.captchaCode.value = "";
     sessionStorage.setItem(STORAGE_KEYS.authenticated, "1");
+    dashboardHomeHtml = html;
+    updateDashboardOverview(html);
     showDashboardHub();
-    renderDiscoveredLinks(doc, finalUrl);
+    void loadDashboardOverview(html);
   } catch (err) {
-    showError(err.message || "Giriş isteği sırasında hata oluştu.");
+    showError(err.message || t("Giriş isteği sırasında hata oluştu."));
   } finally {
     setLoginLoading(false);
   }
 });
 
-els.openGradesBtn.addEventListener("click", () => {
-  fetchAndRenderGrades();
-});
+for (const btn of document.querySelectorAll(".category-card")) {
+  btn.addEventListener("click", () => {
+    openCategory(btn.dataset.category);
+  });
+}
 
 els.backToCategoriesBtn.addEventListener("click", () => {
   showDashboardHub();
@@ -562,24 +1191,15 @@ els.backToCategoriesBtn.addEventListener("click", () => {
 
 els.semesterSelect.addEventListener("change", async (event) => {
   const selectedValue = event.target.value;
-  if (!selectedValue) return;
-  await fetchAndRenderGrades({ semesterValue: selectedValue });
+  if (!selectedValue || !activeCategoryKey) return;
+  await openCategory(activeCategoryKey, { semesterValue: selectedValue });
 });
 
-els.inspectPathForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const path = els.inspectPathInput.value.trim() || INDEX_PATH;
-  await inspectObsPath(path);
-});
-
-els.copyInspectHtmlBtn.addEventListener("click", async () => {
-  if (!lastInspectedHtml) return;
-  await navigator.clipboard.writeText(lastInspectedHtml);
-  const prev = els.copyInspectHtmlBtn.textContent;
-  els.copyInspectHtmlBtn.textContent = "Kopyalandı";
-  setTimeout(() => {
-    els.copyInspectHtmlBtn.textContent = prev;
-  }, 1500);
+els.moduleFilters.addEventListener("change", async (event) => {
+  const select = event.target.closest("select[data-filter-name]");
+  if (!select || !activeCategoryKey) return;
+  activeFilterValues[select.dataset.filterName] = select.value;
+  await openCategory(activeCategoryKey, { filterValues: activeFilterValues, filterName: select.dataset.filterName });
 });
 
 els.refreshCaptchaBtn.addEventListener("click", async () => {
@@ -596,14 +1216,45 @@ els.logoutBtn.addEventListener("click", async () => {
   await initLoginPage();
 });
 
+els.themeToggle.addEventListener("click", () => {
+  const nextTheme = getTheme() === "dark" ? "light" : "dark";
+  setPref(PREF_KEYS.theme, nextTheme);
+  applyTheme(nextTheme);
+});
+
+for (const button of els.langButtons) {
+  button.addEventListener("click", () => setLanguage(button.dataset.lang));
+}
+
+// Açılışta tercihler çerezden okunur; varsayılan açık tema ve Türkçe.
+setLang(getLang());
+applyStaticTranslations();
+applyTheme(getPref(PREF_KEYS.theme, "light") === "dark" ? "dark" : "light");
+updateLangButtons();
+renderOverview();
+
 async function bootstrap() {
   const existingCookies = getStoredCookies();
   const isAuth = sessionStorage.getItem(STORAGE_KEYS.authenticated) === "1";
 
   if (existingCookies && isAuth) {
-    const alive = await inspectObsPath(INDEX_PATH, LOGIN_PATH, { showOutput: false });
+    const { response, finalUrl } = await obsFetch(INDEX_PATH, {
+      method: "GET",
+      refererPath: LOGIN_PATH,
+    });
+    const landed = await followAutoPostForms(await response.text(), finalUrl);
+    const html = landed.html;
+    const doc = parseHtml(html);
+    const alive = !isLoginPage(doc, landed.finalUrl);
     if (alive) {
+      dashboardHomeHtml = html;
+      updateDashboardOverview(html);
       showDashboardHub();
+      void loadDashboardOverview();
+    } else {
+      clearSession();
+      await initLoginPage();
+      showError(t("Oturum süresi doldu, lütfen tekrar giriş yapın."));
     }
   } else {
     clearSession();
