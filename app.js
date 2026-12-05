@@ -519,7 +519,14 @@ function createEmptyBox(message) {
   return box;
 }
 
-function createStatBox(label, value) {
+const STAT_ICONS = {
+  courses: { color: "text-blue-600", path: '<path stroke-linecap="round" stroke-linejoin="round" d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v17H7.5A2.5 2.5 0 0 0 5 21.5V4.5Z"/><path stroke-linecap="round" d="M5 19.5A2.5 2.5 0 0 1 7.5 17H19"/>' },
+  credits: { color: "text-teal-600", path: '<circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" d="M15 9.2c-.5-.9-1.6-1.4-3-1.4-1.7 0-3 .8-3 2.1 0 3 6 1.5 6 4.4 0 1.2-1.4 2-3 2-1.5 0-2.6-.6-3.1-1.6M12 6.5v1.2M12 16.3v1.2"/>' },
+  akts: { color: "text-violet-600", path: '<circle cx="12" cy="9" r="5.5"/><path stroke-linejoin="round" d="M8.5 13.5 7 21l5-2.5 5 2.5-1.5-7.5"/>' },
+  graded: { color: "text-emerald-600", path: '<circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 12.2l2.4 2.4 4.6-4.8"/>' },
+};
+
+function createStatBox(label, value, iconKey) {
   const box = document.createElement("div");
   box.className = "rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200";
 
@@ -528,8 +535,22 @@ function createStatBox(label, value) {
   valueEl.textContent = String(value);
 
   const labelEl = document.createElement("div");
-  labelEl.className = "mt-1 text-sm text-slate-500";
-  labelEl.textContent = label;
+  labelEl.className = "mt-1 flex items-center gap-1.5 text-sm text-slate-500";
+  const icon = STAT_ICONS[iconKey];
+  if (icon) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", `h-4 w-4 shrink-0 ${icon.color}`);
+    svg.innerHTML = icon.path;
+    labelEl.appendChild(svg);
+  }
+  const text = document.createElement("span");
+  text.textContent = label;
+  labelEl.appendChild(text);
 
   box.append(valueEl, labelEl);
   return box;
@@ -670,10 +691,10 @@ function renderEnrolledContent(parsed) {
   const statsGrid = document.createElement("div");
   statsGrid.className = "grid grid-cols-2 gap-3 sm:grid-cols-4";
   statsGrid.append(
-    createStatBox(t("Toplam Ders"), parsed.summary.totalCourses),
-    createStatBox(t("Toplam Kredi"), parsed.summary.totalCredits),
-    createStatBox(t("Toplam AKTS"), parsed.summary.totalAkts),
-    createStatBox(t("Sonuçlanan"), parsed.summary.gradedCourses)
+    createStatBox(t("Toplam Ders"), parsed.summary.totalCourses, "courses"),
+    createStatBox(t("Toplam Kredi"), parsed.summary.totalCredits, "credits"),
+    createStatBox(t("Toplam AKTS"), parsed.summary.totalAkts, "akts"),
+    createStatBox(t("Sonuçlanan"), parsed.summary.gradedCourses, "graded")
   );
   els.moduleContent.appendChild(statsGrid);
 
