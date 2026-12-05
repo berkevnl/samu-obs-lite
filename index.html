@@ -45,26 +45,20 @@
               mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E") center / contain no-repeat;
     }
 
-    /* Arka plan: çizim bir manzara. Açık temada güneş ve bulutlar, koyu temada ay, yıldızlar ve bulutlar. Yalnızca transform ve opacity animasyonu kullanılır. */
+    /* Arka plan: çizim bir manzara. Yumuşak gökyüzü, üç katman tepe silüeti ve yavaşça süzülen bulutlar. Yalnızca transform animasyonu kullanılır. */
     #bg-fx { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
-      background: linear-gradient(180deg, #dbe8f7 0%, #f1f6fc 60%, #e9f1f5 100%); }
-    #bg-fx .sun { position: absolute; right: 14vw; top: 12vh; width: 104px; height: 104px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fffbeb 0%, #fde68a 55%, #fbbf24 100%); box-shadow: 0 0 90px 30px rgba(253, 224, 138, .5), 0 0 220px 90px rgba(253, 230, 160, .25); }
-    #bg-fx .moon, #bg-fx .moon-glow, #bg-fx .stars, #bg-fx .stars-2 { display: none; }
-    #bg-fx .cloud { position: absolute; top: 14vh; left: -460px; width: 400px; height: 96px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(255, 255, 255, .9) 0%, rgba(255, 255, 255, 0) 70%); animation: cloud-drift 110s linear infinite; }
-    #bg-fx .cloud-2 { top: 28vh; width: 300px; height: 74px; animation-duration: 150s; animation-delay: -60s; }
-    #bg-fx .cloud-3 { top: 50vh; width: 460px; height: 110px; animation-duration: 170s; animation-delay: -90s; }
+      background: linear-gradient(180deg, #e6effa 0%, #f4f8fc 60%, #eaf2f6 100%); }
+    #bg-fx .sun { position: absolute; left: 50%; top: 12vh; width: 560px; height: 560px; margin: -280px 0 0 -280px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .95) 0%, rgba(186, 220, 246, .35) 35%, transparent 70%); }
+    #bg-fx .cloud { position: absolute; top: 14vh; left: -420px; width: 380px; height: 90px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(255, 255, 255, .85) 0%, rgba(255, 255, 255, 0) 70%); animation: cloud-drift 110s linear infinite; }
+    #bg-fx .cloud-2 { top: 28vh; width: 300px; height: 70px; animation-duration: 150s; animation-delay: -60s; }
     #bg-fx .hill { position: absolute; left: 0; width: 200%; background-repeat: repeat-x; background-size: 50% 100%; animation: hill-drift linear infinite; }
     #bg-fx .hill-1 { bottom: -4vh; height: 42vh; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 160 C150 90 300 110 450 150 S700 200 850 130 S1100 90 1200 160 L1200 300 L0 300 Z' fill='%23cddff1'/%3E%3C/svg%3E"); animation-duration: 140s; }
     #bg-fx .hill-2 { bottom: -4vh; height: 36vh; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 200 C180 130 320 150 480 200 S760 240 900 170 S1120 140 1200 200 L1200 300 L0 300 Z' fill='%23aac8e6'/%3E%3C/svg%3E"); animation-duration: 100s; animation-direction: reverse; }
     #bg-fx .hill-3 { bottom: -4vh; height: 30vh; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 240 C200 190 380 200 560 240 S860 270 1000 220 S1130 210 1200 240 L1200 300 L0 300 Z' fill='%2384add5'/%3E%3C/svg%3E"); animation-duration: 70s; }
-    #bg-fx .stars { position: absolute; inset: 0; background-image: radial-gradient(1.6px 1.6px at 32.4% 10.6%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 65.1% 5.1%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 53.6% 25.6%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 5.8% 35.5%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 3.7% 30.4%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 7.0% 6.3%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 42.5% 57.9%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 12.4% 15.6%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 62.7% 66.3%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 57.7% 27.8%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 97.6% 3.3%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 85.8% 20.3%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 14.4% 8.2%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 30.8% 57.1%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 18.1% 40.7%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 63.9% 26.1%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 54.8% 4.4%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 6.0% 14.4%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 68.0% 29.9%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 31.4% 41.0%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 45.3% 21.0%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 79.4% 48.9%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 24.4% 40.2%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 52.5% 61.3%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 72.9% 20.2%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 98.0% 8.3%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 41.8% 53.0%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 15.2% 34.2%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 3.9% 46.8%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 76.5% 40.1%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 87.5% 22.0%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 69.5% 41.6%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 58.0% 31.9%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 84.0% 66.1%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 47.4% 46.5%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 6.1% 49.1%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 64.7% 69.5%, #e2e8f0, transparent), radial-gradient(1.6px 1.6px at 82.2% 19.9%, #e2e8f0, transparent); }
-    #bg-fx .stars-2 { position: absolute; inset: 0; background-image: radial-gradient(2.6px 2.6px at 38.6% 46.8%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 2.3% 32.3%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 16.8% 8.2%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 5.9% 53.8%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 12.9% 17.3%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 39.1% 61.0%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 8.1% 31.4%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 54.9% 61.8%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 81.9% 60.5%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 27.8% 29.1%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 35.9% 61.9%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 95.8% 10.6%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 17.6% 16.2%, #ffffff, transparent), radial-gradient(2.6px 2.6px at 23.3% 33.9%, #ffffff, transparent); animation: twinkle 5s ease-in-out infinite alternate; }
-    #bg-fx .moon-glow { position: absolute; left: calc(16vw - 110px); top: calc(12vh - 110px); width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, rgba(226, 232, 240, .22) 0%, rgba(226, 232, 240, .06) 40%, transparent 70%); }
-    #bg-fx .moon { position: absolute; left: 16vw; top: 12vh; width: 88px; height: 88px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffffff 0%, #e2e8f0 60%, #cbd5e1 100%); -webkit-mask-image: radial-gradient(circle at 72% 36%, transparent 57%, #000 59%); mask-image: radial-gradient(circle at 72% 36%, transparent 57%, #000 59%); }
+    #bg-fx .stars { display: none; position: absolute; inset: 0; background-image: radial-gradient(1px 1px at 12% 18%, #ffffff, transparent), radial-gradient(1px 1px at 37% 9%, #e2e8f0, transparent), radial-gradient(1.5px 1.5px at 62% 22%, #ffffff, transparent), radial-gradient(1px 1px at 84% 12%, #cbd5e1, transparent), radial-gradient(1px 1px at 22% 36%, #e2e8f0, transparent), radial-gradient(1px 1px at 73% 40%, #ffffff, transparent), radial-gradient(1.5px 1.5px at 92% 33%, #e2e8f0, transparent), radial-gradient(1px 1px at 50% 28%, #cbd5e1, transparent); }
 
-    @keyframes cloud-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(100vw + 500px), 0, 0); } }
+    @keyframes cloud-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(100vw + 480px), 0, 0); } }
     @keyframes hill-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
-    @keyframes twinkle { from { opacity: .35; } to { opacity: 1; } }
 
     @media (prefers-reduced-motion: reduce) {
       #bg-fx * { animation: none !important; }
@@ -75,10 +69,10 @@
     body[data-theme="dark"] { background: #0b1220 !important; color: #e2e8f0 !important; }
     /* Arka plan katmanları hareket ettiği için geçiş olmamalı */
     #bg-fx, #bg-fx * { transition: none !important; }
-    body[data-theme="dark"] #bg-fx { background: linear-gradient(180deg, #050b17 0%, #0a1426 60%, #0d1a2c 100%); }
-    body[data-theme="dark"] #bg-fx .sun { display: none; }
-    body[data-theme="dark"] #bg-fx .moon, body[data-theme="dark"] #bg-fx .moon-glow, body[data-theme="dark"] #bg-fx .stars, body[data-theme="dark"] #bg-fx .stars-2 { display: block; }
-    body[data-theme="dark"] #bg-fx .cloud { background: radial-gradient(ellipse at center, rgba(148, 163, 184, .30) 0%, rgba(148, 163, 184, 0) 70%); }
+    body[data-theme="dark"] #bg-fx { background: linear-gradient(180deg, #0a1426 0%, #0f1d33 70%, #0d1a2c 100%); }
+    body[data-theme="dark"] #bg-fx .sun { background: radial-gradient(circle, rgba(226, 232, 240, .28) 0%, rgba(96, 165, 250, .10) 35%, transparent 70%); }
+    body[data-theme="dark"] #bg-fx .cloud { background: radial-gradient(ellipse at center, rgba(148, 163, 184, .18) 0%, rgba(148, 163, 184, 0) 70%); }
+    body[data-theme="dark"] #bg-fx .stars { display: block; }
     body[data-theme="dark"] #bg-fx .hill-1 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 160 C150 90 300 110 450 150 S700 200 850 130 S1100 90 1200 160 L1200 300 L0 300 Z' fill='%2314294a'/%3E%3C/svg%3E"); }
     body[data-theme="dark"] #bg-fx .hill-2 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 200 C180 130 320 150 480 200 S760 240 900 170 S1120 140 1200 200 L1200 300 L0 300 Z' fill='%2310233f'/%3E%3C/svg%3E"); }
     body[data-theme="dark"] #bg-fx .hill-3 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 240 C200 190 380 200 560 240 S860 270 1000 220 S1130 210 1200 240 L1200 300 L0 300 Z' fill='%230b1b33'/%3E%3C/svg%3E"); }
@@ -191,11 +185,7 @@
   <!-- Fare hareketini izleyen dekoratif arka plan -->
   <div id="bg-fx" aria-hidden="true">
     <span class="stars"></span>
-    <span class="stars-2"></span>
-    <span class="moon-glow"></span>
-    <span class="moon"></span>
     <span class="sun"></span>
-    <span class="cloud cloud-3"></span>
     <span class="cloud"></span>
     <span class="cloud cloud-2"></span>
     <span class="hill hill-1"></span>
