@@ -11,7 +11,7 @@ Samsun Üniversitesi OBS için açık kaynaklı, sade bir alternatif. Öğrenci 
 Giriş yaptıktan sonra ana sayfada kişisel özet (AGNO, kayıt tarihi, aktif dönem, öğrenim bilgisi) ve hizmet kategorileri görünür:
 
 - **Ders ve başarı**
-  - **Not Listesi:** Dönem seçimi, vize/final notları, harf notu (başarıya göre renkli) ve sınıf ortalaması.
+  - **Not Listesi:** Dönem seçimi, vize/final notları, harf notu ve ortalaması.
   - **Alınan Dersler:** Toplam ders, kredi, AKTS ve sonuçlanan ders sayıları; ders kartları.
   - **Devamsızlık Durumu:** Ders bazında teorik ve uygulama devamsızlığı.
 - **Program ve takvim**
