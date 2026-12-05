@@ -1,3 +1,7 @@
+// Gizlilik: Bu Worker istek gövdesini (şifre, form verileri) kaydetmez, loglamaz ve
+// önbelleğe almaz. Gövde yalnızca yönlendirme takibi için bellekte tutulur ve
+// istek bitince serbest bırakılır. Hata yanıtları gövde içeriğini yansıtmaz.
+// Observability kapalıdır (wrangler.toml).
 const TARGET_ORIGIN = "https://obs.samsun.edu.tr";
 const MAX_REDIRECTS = 5;
 
@@ -101,9 +105,11 @@ export default {
     }
 
     const cookieJar = parseCookieHeader(request.headers.get("X-OBS-Cookie"));
+    const bodyBuffer =
+      request.method === "POST" ? await request.arrayBuffer() : null;
 
     let method = request.method;
-    let payload = request.body;
+    let payload = bodyBuffer;
     const contentType = request.headers.get("Content-Type");
     const referer = sanitizeReferer(request.headers.get("X-OBS-Referer"));
 
@@ -134,7 +140,6 @@ export default {
         headers: upstreamHeaders,
         body: method === "POST" ? payload : undefined,
         redirect: "manual",
-        cf: { cacheTtl: 0, cacheEverything: false },
       });
 
       mergeSetCookies(cookieJar, upstreamRes.headers);
@@ -154,13 +159,6 @@ export default {
       );
       if (nextUrl.origin !== TARGET_ORIGIN) {
         return new Response("Blocked external redirect", {
-          status: 502,
-          headers: corsHeaders,
-        });
-      }
-
-      if ((upstreamRes.status === 307 || upstreamRes.status === 308) && method === "POST") {
-        return new Response("Cannot replay streamed request body after 307/308 redirect", {
           status: 502,
           headers: corsHeaders,
         });
@@ -187,6 +185,8 @@ export default {
       responseHeaders.set("X-OBS-Set-Cookie", mergedCookies);
     }
 
+    // İstek gövdesi artık gerekli değil; referansı bırak.
+    payload = null;
     return new Response(upstreamRes.body, {
       status: upstreamRes.status,
       headers: responseHeaders,
