@@ -45,21 +45,25 @@
               mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E") center / contain no-repeat;
     }
 
-    /* Arka plan: sakin bir gradyan, yumuşak ışık lekeleri ve nokta ızgara */
-    #bg-fx { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: linear-gradient(180deg, #f8fafc 0%, #eef3f9 100%); }
+    /* Arka plan: kampüs haritası. İnce eş yükselti çizgileri, imleç çevresinde aydınlanan bir ışık ve iki sakin renk katmanı. */
+    #bg-fx { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+      background:
+        radial-gradient(1100px 760px at 12% 8%, #e6eef9 0%, transparent 62%),
+        radial-gradient(900px 640px at 92% 96%, #e2f3ef 0%, transparent 62%),
+        linear-gradient(180deg, #f7f9fc 0%, #eef3f8 100%); }
     #bg-fx .cursor-pattern {
-      position: absolute; left: 50%; top: 50%; width: 68rem; height: 56rem;
-      margin: -28rem 0 0 -34rem; opacity: .4; will-change: transform;
-      background-image: radial-gradient(#b6c3d4 1px, transparent 1px);
-      background-size: 26px 26px;
-      -webkit-mask-image: radial-gradient(ellipse 34rem 28rem at center, #000 12%, transparent 100%);
-              mask-image: radial-gradient(ellipse 34rem 28rem at center, #000 12%, transparent 100%);
+      position: absolute; left: 50%; top: 50%; width: 80rem; height: 64rem;
+      margin: -32rem 0 0 -40rem; opacity: .5; will-change: transform;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480' viewBox='0 0 480 480'%3E%3Cg fill='none' stroke='%231e3a5f' stroke-width='1.2'%3E%3Cpath%20d=%27M0%2040%20C120%20-30%20200%20110%20240%2040%20S360%20-30%20480%2040%27/%3E%3Cpath%20d=%27M0%20120%20C120%2050%20200%20190%20240%20120%20S360%2050%20480%20120%27/%3E%3Cpath%20d=%27M0%20200%20C120%20130%20200%20270%20240%20200%20S360%20130%20480%20200%27/%3E%3Cpath%20d=%27M0%20280%20C120%20210%20200%20350%20240%20280%20S360%20210%20480%20280%27/%3E%3Cpath%20d=%27M0%20360%20C120%20290%20200%20430%20240%20360%20S360%20290%20480%20360%27/%3E%3Cpath%20d=%27M0%20440%20C120%20370%20200%20510%20240%20440%20S360%20370%20480%20440%27/%3E%3C/g%3E%3C/svg%3E");
+      background-size: 480px 480px;
+      -webkit-mask-image: radial-gradient(ellipse 40rem 30rem at center, #000 10%, transparent 100%);
+              mask-image: radial-gradient(ellipse 40rem 30rem at center, #000 10%, transparent 100%);
     }
-    #bg-fx .orb { position: absolute; border-radius: 9999px; filter: blur(64px); opacity: .5; will-change: transform; }
-    #bg-fx .orb-1 { width: 46vmax; height: 46vmax; left: -12vmax; top: -14vmax; background: #bcd3f2; }
-    #bg-fx .orb-2 { width: 38vmax; height: 38vmax; right: -10vmax; top: 14vh; background: #c9ece6; }
-    #bg-fx .orb-3 { width: 32vmax; height: 32vmax; left: 34vw; bottom: -16vmax; background: #d8d3f3; }
-    #bg-fx .cursor-glow { position: absolute; left: 50%; top: 50%; width: 560px; height: 560px; margin: -280px 0 0 -280px; border-radius: 50%; background: radial-gradient(circle at center, rgba(59, 130, 246, .2), transparent 70%); will-change: transform; }
+    #bg-fx .orb { position: absolute; border-radius: 9999px; filter: blur(90px); opacity: .35; will-change: transform; }
+    #bg-fx .orb-1 { width: 46vmax; height: 46vmax; left: -14vmax; top: -16vmax; background: #cfe0f5; }
+    #bg-fx .orb-2 { width: 38vmax; height: 38vmax; right: -12vmax; top: 18vh; background: #d2efe9; }
+    #bg-fx .orb-3 { width: 30vmax; height: 30vmax; left: 36vw; bottom: -18vmax; background: #e3e0f7; }
+    #bg-fx .cursor-glow { position: absolute; left: 50%; top: 50%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%; background: radial-gradient(circle at center, rgba(30, 58, 95, .12) 0%, rgba(56, 189, 248, .06) 40%, transparent 70%); will-change: transform; }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
@@ -69,13 +73,17 @@
     body[data-theme="dark"] { background: #0b1220 !important; color: #e2e8f0 !important; }
     /* İmleç takibi her karede konum güncellediği için arka plan katmanlarında geçiş olmamalı */
     #bg-fx, #bg-fx * { transition: none !important; }
-    body[data-theme="dark"] #bg-fx { background: linear-gradient(180deg, #0b1220 0%, #0f1b2d 100%); }
-    body[data-theme="dark"] #bg-fx .orb { opacity: .26; }
+    body[data-theme="dark"] #bg-fx {
+      background:
+        radial-gradient(1100px 760px at 12% 8%, #13294a 0%, transparent 62%),
+        radial-gradient(900px 640px at 92% 96%, #0f2f36 0%, transparent 62%),
+        linear-gradient(180deg, #0b1220 0%, #0d1828 100%); }
+    body[data-theme="dark"] #bg-fx .cursor-pattern { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480' viewBox='0 0 480 480'%3E%3Cg fill='none' stroke='%2338bdf8' stroke-width='1.2'%3E%3Cpath%20d=%27M0%2040%20C120%20-30%20200%20110%20240%2040%20S360%20-30%20480%2040%27/%3E%3Cpath%20d=%27M0%20120%20C120%2050%20200%20190%20240%20120%20S360%2050%20480%20120%27/%3E%3Cpath%20d=%27M0%20200%20C120%20130%20200%20270%20240%20200%20S360%20130%20480%20200%27/%3E%3Cpath%20d=%27M0%20280%20C120%20210%20200%20350%20240%20280%20S360%20210%20480%20280%27/%3E%3Cpath%20d=%27M0%20360%20C120%20290%20200%20430%20240%20360%20S360%20290%20480%20360%27/%3E%3Cpath%20d=%27M0%20440%20C120%20370%20200%20510%20240%20440%20S360%20370%20480%20440%27/%3E%3C/g%3E%3C/svg%3E"); opacity: .32; }
+    body[data-theme="dark"] #bg-fx .orb { opacity: .22; }
     body[data-theme="dark"] #bg-fx .orb-1 { background: #1e3a5f; }
     body[data-theme="dark"] #bg-fx .orb-2 { background: #134e4a; }
     body[data-theme="dark"] #bg-fx .orb-3 { background: #3b2e6e; }
-    body[data-theme="dark"] #bg-fx .cursor-pattern { background-image: radial-gradient(#334155 1px, transparent 1px); opacity: .55; }
-    body[data-theme="dark"] #bg-fx .cursor-glow { background: radial-gradient(circle at center, rgba(96, 165, 250, .16), transparent 70%); }
+    body[data-theme="dark"] #bg-fx .cursor-glow { background: radial-gradient(circle at center, rgba(56, 189, 248, .14) 0%, rgba(56, 189, 248, .05) 40%, transparent 70%); }
     body[data-theme="dark"] #logout-btn:hover { background-color: rgba(127, 29, 29, .28) !important; border-color: rgba(248, 113, 113, .55) !important; color: #fecaca !important; }
     body[data-theme="dark"] #logout-btn svg { color: #f87171; }
     body[data-theme="dark"] .bg-white { background-color: #111c2e !important; }
