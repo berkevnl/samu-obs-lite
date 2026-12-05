@@ -66,6 +66,8 @@ const EN = {
   "Lütfen tüm alanları doldurun.": "Please fill in all fields.",
   "Giriş başarısız. Kullanıcı adı, şifre veya güvenlik kodunu kontrol edin.": "Sign-in failed. Check your student number, password or security answer.",
   "Giriş isteği sırasında hata oluştu.": "An error occurred during sign-in.",
+  "Öğrenci numarası veya şifre geçersiz.": "Student number or password is incorrect.",
+  "Öğrenci Numarası": "Student number",
   "Oturum süresi doldu, lütfen tekrar giriş yapın.": "Your session expired. Please sign in again.",
   "OBS bağlantısı başlatılamadı.": "Could not connect to OBS.",
   "Güvenlik kodu yüklenemedi (HTTP {status}).": "Could not load the security question (HTTP {status}).",

@@ -1152,11 +1152,11 @@ els.loginForm.addEventListener("submit", async (event) => {
     const doc = parseHtml(html);
 
     if (isLoginPage(doc, finalUrl)) {
-      const obsErr = doc.querySelector("#lblSonuclar")?.textContent?.trim();
+      // OBS'nin kendi hata metni yerine sade, kendi mesajımız gösterilir.
       loginHiddenTokens = extractHiddenTokens(doc);
       els.captchaCode.value = "";
       await loadCaptchaImage();
-      showError(obsErr || t("Giriş başarısız. Kullanıcı adı, şifre veya güvenlik kodunu kontrol edin."));
+      showError(t("Öğrenci numarası veya şifre geçersiz."));
       return;
     }
 
