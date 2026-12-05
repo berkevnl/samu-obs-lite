@@ -1,4 +1,4 @@
-import { parseEnrolledCoursesHtml, parseGradesHtml } from "./parser.js";
+import { parseEnrolledCoursesHtml, parseGradesHtml, parsePortalPage, parseStudentOverviewHtml } from "./parser.js";
 
 const WORKER_BASE_URL = "https://samu-obs-lite-proxy.berkevnl.workers.dev";
 const OBS_ORIGIN = "https://obs.samsun.edu.tr";
@@ -9,6 +9,7 @@ const CAPTCHA_PATH = "/oibs/captcha/CaptchaImg.aspx";
 const STORAGE_KEYS = {
   cookies: "obs_cookies",
   authenticated: "obs_authenticated",
+  theme: "obs_theme",
 };
 
 const els = {
@@ -17,6 +18,15 @@ const els = {
   categoryHub: document.getElementById("category-hub"),
   moduleView: document.getElementById("module-view"),
   logoutBtn: document.getElementById("logout-btn"),
+  themeToggle: document.getElementById("theme-toggle"),
+  welcomeName: document.getElementById("welcome-name"),
+  studentNumber: document.getElementById("student-number"),
+  profileImage: document.getElementById("profile-image"),
+  profileFallback: document.getElementById("profile-fallback"),
+  overviewAgno: document.getElementById("overview-agno"),
+  overviewRegistration: document.getElementById("overview-registration"),
+  overviewTerm: document.getElementById("overview-term"),
+  overviewLearning: document.getElementById("overview-learning"),
   loginForm: document.getElementById("login-form"),
   loginError: document.getElementById("login-error"),
   loginSubmitBtn: document.getElementById("login-submit-btn"),
@@ -30,6 +40,7 @@ const els = {
   moduleCount: document.getElementById("module-count"),
   semesterWrap: document.getElementById("semester-wrap"),
   semesterSelect: document.getElementById("semester-select"),
+  moduleFilters: document.getElementById("module-filters"),
   statusBanner: document.getElementById("status-banner"),
   moduleLoading: document.getElementById("module-loading"),
   moduleContent: document.getElementById("module-content"),
@@ -49,11 +60,127 @@ let loginHiddenTokens = {
 };
 let activeCategoryKey = null;
 let activeFormState = null;
+let activeFilterValues = {};
 let captchaObjectUrl = null;
+let profileObjectUrl = null;
 let lastInspectedHtml = "";
+let dashboardOverview = {};
+let dashboardHomeHtml = "";
 
 function getStoredCookies() {
   return sessionStorage.getItem(STORAGE_KEYS.cookies) || "";
+}
+
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  document.body.dataset.theme = isDark ? "dark" : "light";
+  els.themeToggle.textContent = isDark ? "Açık tema" : "Koyu tema";
+  els.themeToggle.setAttribute("aria-pressed", String(isDark));
+}
+
+function setOverviewValue(element, value) {
+  element.textContent = value || "OBS verisi yok";
+}
+
+async function setProfilePhoto(src) {
+  if (!src) return;
+  if (src.startsWith("data:image/")) {
+    els.profileImage.src = src;
+    els.profileImage.classList.remove("hidden");
+    els.profileFallback.classList.add("hidden");
+    return;
+  }
+
+  try {
+    const imageUrl = new URL(src, `${OBS_ORIGIN}${INDEX_PATH}`);
+    if (imageUrl.origin !== OBS_ORIGIN) return;
+    const { response } = await obsFetch(`${imageUrl.pathname}${imageUrl.search}`, {
+      method: "GET",
+      refererPath: INDEX_PATH,
+    });
+    if (!response.ok || !response.headers.get("Content-Type")?.startsWith("image/")
+      || sessionStorage.getItem(STORAGE_KEYS.authenticated) !== "1") return;
+    if (profileObjectUrl) URL.revokeObjectURL(profileObjectUrl);
+    profileObjectUrl = URL.createObjectURL(await response.blob());
+    els.profileImage.src = profileObjectUrl;
+    els.profileImage.classList.remove("hidden");
+    els.profileFallback.classList.add("hidden");
+  } catch {
+    // The initials remain visible if OBS does not provide a profile image.
+  }
+}
+
+function updateDashboardOverview(html) {
+  const overview = parseStudentOverviewHtml(html);
+  const name = overview.name || "Öğrenci";
+  els.welcomeName.textContent = name;
+  els.studentNumber.textContent = overview.studentNumber || "";
+  els.studentNumber.classList.toggle("hidden", !overview.studentNumber);
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("tr-TR");
+  els.profileFallback.textContent = initials || "Ö";
+  void setProfilePhoto(overview.photoSrc);
+  dashboardOverview = Object.fromEntries(Object.entries({ ...dashboardOverview, ...overview }).filter(([, value]) => Boolean(value)));
+  setOverviewValue(els.overviewAgno, dashboardOverview.agno);
+  setOverviewValue(els.overviewRegistration, dashboardOverview.registrationDate);
+  setOverviewValue(els.overviewTerm, dashboardOverview.activeTerm);
+  setOverviewValue(els.overviewLearning, dashboardOverview.learningInfo);
+  return overview;
+}
+
+async function loadDashboardOverview(homeHtml = dashboardHomeHtml) {
+  const matchesStudentOverview = ({ label, path }) =>
+    /agno|gano|transkript|öğrenci[_\s-]?bilgi|ogrenci[_\s-]?bilgi|kişisel bilgi|öğrenim bilgi|akademik bilgi|özlük|profil/.test(`${label} ${path}`.toLocaleLowerCase("tr-TR"));
+  const isKnownCategory = ({ path }) => Object.values(CATEGORIES).some((category) => category.path === path);
+  const homeTargets = homeHtml ? extractNavigationTargets(parseHtml(homeHtml), INDEX_PATH) : [];
+  const frameTargets = homeTargets.filter(({ label }) => label.startsWith("iframe:")).slice(0, 3);
+  const frameResults = await Promise.allSettled(frameTargets.map(({ path }) =>
+    obsFetch(path, { method: "GET", refererPath: INDEX_PATH }).then(async (result) => ({ ...result, html: await result.response.text() }))
+  ));
+  const framePages = frameResults
+    .filter((result) => result.status === "fulfilled" && !isLoginPage(parseHtml(result.value.html), result.value.finalUrl))
+    .map((result) => result.value);
+  const nestedTargets = framePages.flatMap(({ html, finalUrl }) => extractNavigationTargets(parseHtml(html), finalUrl));
+  const targets = [...homeTargets, ...nestedTargets]
+    .filter((target) => matchesStudentOverview(target) && !isKnownCategory(target))
+    .filter((target, index, all) => all.findIndex((candidate) => candidate.path === target.path) === index)
+    .slice(0, 4);
+  const requests = await Promise.allSettled([
+    obsFetch(CATEGORIES.grades.path, { method: "GET", refererPath: INDEX_PATH }).then(async (result) => ({ ...result, html: await result.response.text() })),
+    obsFetch(CATEGORIES.enrolled.path, { method: "GET", refererPath: INDEX_PATH }).then(async (result) => ({ ...result, html: await result.response.text() })),
+    ...targets.map(({ path }) => obsFetch(path, { method: "GET", refererPath: INDEX_PATH }).then(async (result) => ({ ...result, html: await result.response.text() }))),
+  ]);
+  const gradeResult = requests[0].status === "fulfilled" ? requests[0].value : null;
+  const enrolledResult = requests[1].status === "fulfilled" ? requests[1].value : null;
+  const gradePage = gradeResult && !isLoginPage(parseHtml(gradeResult.html), gradeResult.finalUrl)
+    ? parseGradesHtml(gradeResult.html)
+    : null;
+  const enrolledPage = enrolledResult && !isLoginPage(parseHtml(enrolledResult.html), enrolledResult.finalUrl)
+    ? parseEnrolledCoursesHtml(enrolledResult.html)
+    : null;
+  const gradeOverview = gradeResult && gradePage ? parseStudentOverviewHtml(gradeResult.html) : {};
+  const enrolledOverview = enrolledResult && enrolledPage ? parseStudentOverviewHtml(enrolledResult.html) : {};
+  const extraOverviews = [
+    ...framePages.map(({ html }) => parseStudentOverviewHtml(html)),
+    ...requests.slice(2)
+    .filter((result) => result.status === "fulfilled" && !isLoginPage(parseHtml(result.value.html), result.value.finalUrl))
+    .map((result) => parseStudentOverviewHtml(result.value.html)),
+  ];
+  const extraValue = (key) => extraOverviews.map((overview) => overview[key]).find(Boolean) || "";
+
+  dashboardOverview = {
+    ...dashboardOverview,
+    agno: gradeOverview.agno || enrolledOverview.agno || extraValue("agno") || dashboardOverview.agno,
+    registrationDate: gradeOverview.registrationDate || enrolledOverview.registrationDate || extraValue("registrationDate") || dashboardOverview.registrationDate,
+    activeTerm: (gradePage?.semesters.find((semester) => semester.value === gradePage.selectedSemester)?.label)
+      || (enrolledPage?.semesters.find((semester) => semester.value === enrolledPage.selectedSemester)?.label)
+      || gradeOverview.activeTerm || enrolledOverview.activeTerm || extraValue("activeTerm") || dashboardOverview.activeTerm,
+    learningInfo: gradeOverview.learningInfo || enrolledOverview.learningInfo
+      || enrolledPage?.courses.find((course) => course.program)?.program || extraValue("learningInfo") || dashboardOverview.learningInfo,
+  };
+  setOverviewValue(els.overviewAgno, dashboardOverview.agno);
+  setOverviewValue(els.overviewRegistration, dashboardOverview.registrationDate);
+  setOverviewValue(els.overviewTerm, dashboardOverview.activeTerm);
+  setOverviewValue(els.overviewLearning, dashboardOverview.learningInfo);
 }
 
 function setStoredCookies(cookieStr) {
@@ -67,7 +194,22 @@ function clearSession() {
   sessionStorage.removeItem(STORAGE_KEYS.authenticated);
   activeCategoryKey = null;
   activeFormState = null;
+  activeFilterValues = {};
   lastInspectedHtml = "";
+  dashboardHomeHtml = "";
+  dashboardOverview = {};
+  if (profileObjectUrl) URL.revokeObjectURL(profileObjectUrl);
+  profileObjectUrl = null;
+  els.profileImage.removeAttribute("src");
+  els.profileImage.classList.add("hidden");
+  els.profileFallback.classList.remove("hidden");
+  els.welcomeName.textContent = "Öğrenci";
+  els.studentNumber.textContent = "";
+  els.studentNumber.classList.add("hidden");
+  els.profileFallback.textContent = "Ö";
+  for (const element of [els.overviewAgno, els.overviewRegistration, els.overviewTerm, els.overviewLearning]) {
+    element.textContent = "OBS verisi yok";
+  }
 }
 
 function showError(message) {
@@ -104,6 +246,7 @@ function setModuleLoading(isLoading) {
 function showDashboardHub() {
   activeCategoryKey = null;
   activeFormState = null;
+  activeFilterValues = {};
   els.loginSection.classList.add("hidden");
   els.dashboardSection.classList.remove("hidden");
   els.categoryHub.classList.remove("hidden");
@@ -277,6 +420,8 @@ async function inspectObsPath(path, refererPath = INDEX_PATH, { showOutput = tru
     return false;
   }
 
+  if (normalized === INDEX_PATH) updateDashboardOverview(html);
+  if (normalized === INDEX_PATH) dashboardHomeHtml = html;
   renderDiscoveredLinks(doc, finalUrl);
   if (showOutput) {
     lastInspectedHtml = html;
@@ -537,6 +682,199 @@ function renderEnrolledContent(parsed) {
   els.moduleContent.appendChild(list);
 }
 
+function renderPortalContent(parsed) {
+  const count = parsed.profile.length || parsed.count;
+  els.moduleCount.textContent = `${count} ${parsed.profile.length ? "bilgi" : (parsed.countLabel || "kayıt")}`;
+
+  if (parsed.profile.length) {
+    const profile = document.createElement("dl");
+    profile.className = "grid gap-3 sm:grid-cols-2";
+    for (const item of parsed.profile) {
+      const card = document.createElement("div");
+      card.className = "rounded-xl border border-slate-200 bg-white p-4 shadow-sm";
+      const label = document.createElement("dt");
+      label.className = "text-xs font-medium text-slate-500";
+      label.textContent = item.label;
+      const value = document.createElement("dd");
+      value.className = "mt-1 break-words text-sm font-semibold text-slate-900";
+      value.textContent = item.value;
+      card.append(label, value);
+      profile.appendChild(card);
+    }
+    els.moduleContent.appendChild(profile);
+  }
+
+  if (parsed.tables.length === 0 && parsed.profile.length === 0) {
+    els.moduleContent.appendChild(createEmptyBox("Bu sayfada gösterilecek kayıt bulunamadı."));
+    return;
+  }
+
+  for (const tableData of parsed.tables) {
+    const section = document.createElement("section");
+    section.className = "overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm";
+    if (tableData.title) {
+      const heading = document.createElement("h3");
+      heading.className = "border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-800";
+      heading.textContent = tableData.title;
+      section.appendChild(heading);
+    }
+
+    const scroll = document.createElement("div");
+    scroll.className = "overflow-x-auto";
+    const table = document.createElement("table");
+    table.className = "min-w-full divide-y divide-slate-200 text-left text-sm";
+    if (tableData.headers.length) {
+      const thead = document.createElement("thead");
+      thead.className = "bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500";
+      const tr = document.createElement("tr");
+      for (const header of tableData.headers) {
+        const th = document.createElement("th");
+        th.className = "whitespace-nowrap px-4 py-3";
+        th.textContent = header;
+        tr.appendChild(th);
+      }
+      thead.appendChild(tr);
+      table.appendChild(thead);
+    }
+    const tbody = document.createElement("tbody");
+    tbody.className = "divide-y divide-slate-100 text-slate-700";
+    for (const row of tableData.rows) {
+      const tr = document.createElement("tr");
+      for (const cell of row) {
+        const td = document.createElement("td");
+        td.className = "min-w-24 px-4 py-3 align-top";
+        td.textContent = cell || "—";
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    scroll.appendChild(table);
+    section.appendChild(scroll);
+    els.moduleContent.appendChild(section);
+  }
+}
+
+function renderInternshipContent(parsed) {
+  if (parsed.tables.length || parsed.profile.length) {
+    renderPortalContent(parsed);
+    return;
+  }
+  els.moduleCount.textContent = "Staj kaydı";
+  els.moduleContent.appendChild(createEmptyBox("OBS sayfasında görüntülenecek staj kaydı bulunmuyor."));
+}
+
+function renderWeeklySchedule(parsed) {
+  const lessonCount = parsed.scheduleDays.reduce((total, day) => total + day.lessons.length, 0);
+  const activeDays = parsed.scheduleDays.filter((day) => day.lessons.length).length;
+  els.moduleCount.textContent = `${lessonCount} ders · ${activeDays} gün`;
+
+  if (!lessonCount) {
+    els.moduleContent.appendChild(createEmptyBox("Bu dönem için haftalık ders programı bulunamadı."));
+    return;
+  }
+
+  const grid = document.createElement("div");
+  grid.className = "relative left-1/2 w-[calc(100vw-2rem)] max-w-[88rem] -translate-x-1/2 grid grid-cols-1 gap-3 lg:grid-cols-3 xl:grid-cols-5";
+  const dayPalette = [
+    { column: "border-blue-200 bg-blue-50/50", heading: "bg-blue-100/70", count: "text-blue-800", card: "border-blue-200 border-l-blue-700", time: "text-blue-800" },
+    { column: "border-emerald-200 bg-emerald-50/50", heading: "bg-emerald-100/70", count: "text-emerald-800", card: "border-emerald-200 border-l-emerald-700", time: "text-emerald-800" },
+    { column: "border-amber-200 bg-amber-50/60", heading: "bg-amber-100/70", count: "text-amber-800", card: "border-amber-200 border-l-amber-700", time: "text-amber-800" },
+    { column: "border-violet-200 bg-violet-50/50", heading: "bg-violet-100/70", count: "text-violet-800", card: "border-violet-200 border-l-violet-700", time: "text-violet-800" },
+    { column: "border-rose-200 bg-rose-50/50", heading: "bg-rose-100/70", count: "text-rose-800", card: "border-rose-200 border-l-rose-700", time: "text-rose-800" },
+  ];
+
+  for (const [dayIndex, day] of parsed.scheduleDays.entries()) {
+    const colors = dayPalette[dayIndex % dayPalette.length];
+    const column = document.createElement("section");
+    column.className = `min-w-0 overflow-hidden rounded-md border ${colors.column}`;
+
+    const heading = document.createElement("div");
+    heading.className = `flex items-center justify-between border-b border-white/80 px-3 py-2 ${colors.heading}`;
+    const dayName = document.createElement("h3");
+    dayName.className = "text-sm font-semibold text-slate-800";
+    dayName.textContent = day.name;
+    const dayCount = document.createElement("span");
+    dayCount.className = `rounded bg-white/80 px-1.5 py-0.5 text-[11px] ${colors.count}`;
+    dayCount.textContent = `${day.lessons.length} ders`;
+    heading.append(dayName, dayCount);
+
+    const lessonList = document.createElement("div");
+    lessonList.className = "grid content-start gap-1.5 p-1.5";
+    if (!day.lessons.length) {
+      const empty = document.createElement("p");
+      empty.className = "px-2 py-3 text-xs text-slate-400";
+      empty.textContent = "Ders yok";
+      lessonList.appendChild(empty);
+    }
+
+    for (const lesson of day.lessons) {
+      const card = document.createElement("article");
+      card.className = `rounded border border-l-[3px] bg-white/90 p-2.5 ${colors.card}`;
+
+      const timeRange = document.createElement("div");
+      timeRange.className = "grid grid-cols-2 gap-2 border-b border-slate-100 pb-1.5";
+      for (const [label, value] of [["Başlangıç", lesson.startTime], ["Bitiş", lesson.endTime]]) {
+        if (!value) continue;
+        const timePart = document.createElement("div");
+        const timeLabel = document.createElement("span");
+        timeLabel.className = "block text-[9px] leading-tight text-slate-500";
+        timeLabel.textContent = label;
+        const timeValue = document.createElement("span");
+        timeValue.className = `mt-0.5 block text-[13px] font-semibold tabular-nums ${colors.time}`;
+        timeValue.textContent = value;
+        timePart.append(timeLabel, timeValue);
+        timeRange.appendChild(timePart);
+      }
+      card.appendChild(timeRange);
+
+      if (lesson.code || lesson.branch) {
+        const codeLine = document.createElement("div");
+        codeLine.className = "mt-1 flex flex-wrap items-center gap-1";
+        if (lesson.code) {
+          const code = document.createElement("span");
+          code.className = "font-mono text-[11px] font-semibold text-slate-800";
+          code.textContent = lesson.code;
+          codeLine.appendChild(code);
+        }
+        if (lesson.branch) {
+          const branch = document.createElement("span");
+          branch.className = "text-xs text-slate-500";
+          branch.textContent = `Şube ${lesson.branch}`;
+          codeLine.appendChild(branch);
+        }
+        card.appendChild(codeLine);
+      }
+
+      const name = document.createElement("h4");
+      name.className = "mt-1 text-sm font-semibold leading-snug text-slate-900";
+      name.textContent = lesson.name || "Ders adı belirtilmemiş";
+      card.appendChild(name);
+
+      for (const [label, value] of [["Derslik", lesson.room], ["Öğretim elemanı", lesson.instructor]]) {
+        if (!value) continue;
+        const detail = document.createElement("p");
+        detail.className = "mt-1 flex flex-wrap gap-x-1 text-[11px] leading-snug text-slate-600";
+        const detailLabel = document.createElement("span");
+        detailLabel.className = "font-medium text-slate-500";
+        detailLabel.textContent = `${label}:`;
+        const detailValue = document.createElement("span");
+        detailValue.className = "break-words text-slate-800";
+        detailValue.textContent = value;
+        detail.append(detailLabel, detailValue);
+        card.appendChild(detail);
+      }
+
+      lessonList.appendChild(card);
+    }
+
+    column.append(heading, lessonList);
+    grid.appendChild(column);
+  }
+
+  els.moduleContent.appendChild(grid);
+}
+
 const CATEGORIES = {
   grades: {
     title: "Not Listesi",
@@ -549,6 +887,54 @@ const CATEGORIES = {
     path: "/oibs/std/ogr_alinan_dersler.aspx",
     parse: parseEnrolledCoursesHtml,
     render: renderEnrolledContent,
+  },
+  announcements: {
+    title: "Duyurular",
+    path: "/oibs/std/announcement.aspx",
+    parse: (html) => parsePortalPage(html, "announcements"),
+    render: renderPortalContent,
+  },
+  calendar: {
+    title: "Akademik Takvim",
+    path: "/oibs/std/st_akademik_takvim.aspx",
+    parse: (html) => parsePortalPage(html, "calendar"),
+    render: renderPortalContent,
+  },
+  advisor: {
+    title: "Danışman Bilgileri",
+    path: "/oibs/std/ogr_danisman.aspx",
+    parse: (html) => parsePortalPage(html, "advisor"),
+    render: renderPortalContent,
+  },
+  exams: {
+    title: "Sınav Takvimi",
+    path: "/oibs/std/sinav_takvimi.aspx",
+    parse: (html) => parsePortalPage(html, "exams"),
+    render: renderPortalContent,
+  },
+  schedule: {
+    title: "Ders Programım",
+    path: "/oibs/std/std_time_table.aspx",
+    parse: (html) => parsePortalPage(html, "schedule"),
+    render: renderWeeklySchedule,
+  },
+  departmentSchedule: {
+    title: "Bölüm Ders Programı",
+    path: "/oibs/std/std_time_table_dep.aspx",
+    parse: (html) => parsePortalPage(html, "departmentSchedule"),
+    render: renderPortalContent,
+  },
+  attendance: {
+    title: "Devamsızlık Durumu",
+    path: "/oibs/std/ders_yoklama_durum.aspx",
+    parse: (html) => parsePortalPage(html, "attendance"),
+    render: renderPortalContent,
+  },
+  internship: {
+    title: "Staj Bilgileri",
+    path: "/oibs/std/staj_bilgileri.aspx",
+    parse: (html) => parsePortalPage(html, "internship"),
+    render: renderInternshipContent,
   },
 };
 
@@ -568,10 +954,34 @@ function renderSemesterSelect(semesters, selectedSemester) {
   }
 }
 
-async function openCategory(categoryKey, { semesterValue = null } = {}) {
+function renderModuleFilters(filters) {
+  els.moduleFilters.replaceChildren();
+  for (const filter of filters || []) {
+    if (!filter.options.length) continue;
+    const label = document.createElement("label");
+    label.className = "flex items-center gap-2 text-sm font-medium text-slate-600";
+    label.textContent = `${filter.label}:`;
+    const select = document.createElement("select");
+    select.dataset.filterName = filter.name;
+    select.className = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800";
+    for (const optionData of filter.options) {
+      const option = document.createElement("option");
+      option.value = optionData.value;
+      option.textContent = optionData.label;
+      option.selected = (activeFilterValues[filter.name] ?? filter.options.find((item) => item.selected)?.value) === optionData.value;
+      select.appendChild(option);
+    }
+    label.appendChild(select);
+    els.moduleFilters.appendChild(label);
+  }
+}
+
+async function openCategory(categoryKey, { semesterValue = null, filterValues = null, filterName = null } = {}) {
   const category = CATEGORIES[categoryKey];
   if (!category) return;
 
+  if (activeCategoryKey !== categoryKey) activeFilterValues = {};
+  if (filterValues) activeFilterValues = { ...filterValues };
   activeCategoryKey = categoryKey;
   clearStatus();
   showModuleView(category.title);
@@ -579,12 +989,13 @@ async function openCategory(categoryKey, { semesterValue = null } = {}) {
 
   try {
     let result;
-    if (semesterValue && activeFormState) {
+    if ((semesterValue || Object.keys(activeFilterValues).length) && activeFormState) {
       const formData = new URLSearchParams({
         ...activeFormState,
-        __EVENTTARGET: "cmbDonemler",
+        ...activeFilterValues,
+        __EVENTTARGET: semesterValue ? "cmbDonemler" : (filterName || Object.keys(activeFilterValues).at(-1) || ""),
         __EVENTARGUMENT: "",
-        cmbDonemler: semesterValue,
+        ...(semesterValue ? { cmbDonemler: semesterValue } : {}),
       });
 
       result = await obsFetch(category.path, {
@@ -612,7 +1023,14 @@ async function openCategory(categoryKey, { semesterValue = null } = {}) {
 
     const parsed = category.parse(html);
     activeFormState = parsed.formState || null;
+    for (const filter of parsed.selectOptions || []) {
+      if (!(filter.name in activeFilterValues)) {
+        const selected = filter.options.find((option) => option.selected);
+        if (selected) activeFilterValues[filter.name] = selected.value;
+      }
+    }
     renderSemesterSelect(parsed.semesters, parsed.selectedSemester);
+    renderModuleFilters(parsed.selectOptions);
 
     els.moduleContent.innerHTML = "";
     if (!parsed.hasData) {
@@ -677,7 +1095,10 @@ els.loginForm.addEventListener("submit", async (event) => {
     els.password.value = "";
     els.captchaCode.value = "";
     sessionStorage.setItem(STORAGE_KEYS.authenticated, "1");
+    dashboardHomeHtml = html;
+    updateDashboardOverview(html);
     showDashboardHub();
+    void loadDashboardOverview(html);
     renderDiscoveredLinks(doc, finalUrl);
   } catch (err) {
     showError(err.message || "Giriş isteği sırasında hata oluştu.");
@@ -700,6 +1121,13 @@ els.semesterSelect.addEventListener("change", async (event) => {
   const selectedValue = event.target.value;
   if (!selectedValue || !activeCategoryKey) return;
   await openCategory(activeCategoryKey, { semesterValue: selectedValue });
+});
+
+els.moduleFilters.addEventListener("change", async (event) => {
+  const select = event.target.closest("select[data-filter-name]");
+  if (!select || !activeCategoryKey) return;
+  activeFilterValues[select.dataset.filterName] = select.value;
+  await openCategory(activeCategoryKey, { filterValues: activeFilterValues, filterName: select.dataset.filterName });
 });
 
 els.inspectPathForm.addEventListener("submit", async (event) => {
@@ -732,6 +1160,13 @@ els.logoutBtn.addEventListener("click", async () => {
   await initLoginPage();
 });
 
+applyTheme(sessionStorage.getItem(STORAGE_KEYS.theme) || "light");
+els.themeToggle.addEventListener("click", () => {
+  const nextTheme = document.body.dataset.theme === "dark" ? "light" : "dark";
+  sessionStorage.setItem(STORAGE_KEYS.theme, nextTheme);
+  applyTheme(nextTheme);
+});
+
 async function bootstrap() {
   const existingCookies = getStoredCookies();
   const isAuth = sessionStorage.getItem(STORAGE_KEYS.authenticated) === "1";
@@ -740,6 +1175,7 @@ async function bootstrap() {
     const alive = await inspectObsPath(INDEX_PATH, LOGIN_PATH, { showOutput: false });
     if (alive) {
       showDashboardHub();
+      void loadDashboardOverview();
     }
   } else {
     clearSession();
