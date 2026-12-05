@@ -51,13 +51,6 @@ const els = {
   statusBanner: document.getElementById("status-banner"),
   moduleLoading: document.getElementById("module-loading"),
   moduleContent: document.getElementById("module-content"),
-  inspectPathForm: document.getElementById("inspect-path-form"),
-  inspectPathInput: document.getElementById("inspect-path-input"),
-  discoveredLinks: document.getElementById("discovered-links"),
-  inspectOutputWrap: document.getElementById("inspect-output-wrap"),
-  inspectMeta: document.getElementById("inspect-meta"),
-  inspectHtmlPreview: document.getElementById("inspect-html-preview"),
-  copyInspectHtmlBtn: document.getElementById("copy-inspect-html-btn"),
 };
 
 let loginHiddenTokens = {
@@ -70,7 +63,6 @@ let activeFormState = null;
 let activeFilterValues = {};
 let captchaObjectUrl = null;
 let profileObjectUrl = null;
-let lastInspectedHtml = "";
 let dashboardOverview = {};
 let dashboardHomeHtml = "";
 let overviewLoading = false;
@@ -225,7 +217,6 @@ function clearSession() {
   activeFormState = null;
   activeFilterValues = {};
   currentView = null;
-  lastInspectedHtml = "";
   dashboardHomeHtml = "";
   dashboardOverview = {};
   overviewLoading = false;
@@ -335,6 +326,11 @@ function isLoginPage(doc, finalUrl) {
   );
 }
 
+function isSecurityQuestionError(doc) {
+  const message = doc.getElementById("lblSonuclar")?.textContent?.toLocaleLowerCase("tr-TR") || "";
+  return /güvenlik|captcha|doğrulama kodu/.test(message);
+}
+
 async function loadCaptchaImage() {
   const { response } = await obsFetch(`${CAPTCHA_PATH}?t=${Date.now()}`, {
     method: "GET",
@@ -405,60 +401,6 @@ function extractNavigationTargets(doc, basePath) {
     }
   }
   return targets;
-}
-
-function renderDiscoveredLinks(doc, baseUrl) {
-  const targets = extractNavigationTargets(doc, baseUrl);
-  els.discoveredLinks.innerHTML = "";
-
-  for (const item of targets) {
-    const li = document.createElement("li");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className =
-      "w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs hover:border-slate-400 hover:bg-slate-100";
-
-    const titleEl = document.createElement("div");
-    titleEl.className = "truncate font-medium text-slate-800";
-    titleEl.textContent = item.label;
-
-    const pathEl = document.createElement("div");
-    pathEl.className = "truncate font-mono text-[11px] text-slate-500";
-    pathEl.textContent = item.path;
-
-    btn.append(titleEl, pathEl);
-    btn.addEventListener("click", () => inspectObsPath(item.path, baseUrl));
-    li.appendChild(btn);
-    els.discoveredLinks.appendChild(li);
-  }
-}
-
-async function inspectObsPath(path, refererPath = INDEX_PATH, { showOutput = true } = {}) {
-  const normalized = path.startsWith("/") ? path : `/${path}`;
-  const { response, finalUrl } = await obsFetch(normalized, {
-    method: "GET",
-    refererPath,
-  });
-  const html = await response.text();
-  const doc = parseHtml(html);
-
-  if (isLoginPage(doc, finalUrl)) {
-    clearSession();
-    await initLoginPage();
-    showError(t("Oturum süresi doldu, lütfen tekrar giriş yapın."));
-    return false;
-  }
-
-  if (normalized === INDEX_PATH) updateDashboardOverview(html);
-  if (normalized === INDEX_PATH) dashboardHomeHtml = html;
-  renderDiscoveredLinks(doc, finalUrl);
-  if (showOutput) {
-    lastInspectedHtml = html;
-    els.inspectOutputWrap.classList.remove("hidden");
-    els.inspectMeta.textContent = t("Yol: {url} | Boyut: {n} karakter", { url: finalUrl, n: html.length });
-    els.inspectHtmlPreview.textContent = html;
-  }
-  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -641,7 +583,7 @@ function renderGradesContent(parsed) {
 
     const avgLabel = document.createElement("div");
     avgLabel.className = "text-xs text-slate-500";
-    avgLabel.textContent = t("Sınıf Ortalaması");
+    avgLabel.textContent = t("Ortalama");
 
     const avgValue = document.createElement("div");
     avgValue.className = "text-lg font-semibold text-slate-900";
@@ -973,6 +915,7 @@ const CATEGORIES = {
     path: "/oibs/std/ogr_danisman.aspx",
     parse: (html) => parsePortalPage(html, "advisor"),
     render: renderPortalContent,
+    hideCount: true,
   },
   exams: {
     title: "Sınav Takvimi",
@@ -1188,7 +1131,9 @@ els.loginForm.addEventListener("submit", async (event) => {
       loginHiddenTokens = extractHiddenTokens(doc);
       els.captchaCode.value = "";
       await loadCaptchaImage();
-      showError(t("Öğrenci numarası veya şifre geçersiz."));
+      showError(t(isSecurityQuestionError(doc)
+        ? "Güvenlik sorusu hatalı."
+        : "Öğrenci numarası veya şifre geçersiz."));
       return;
     }
 
@@ -1199,7 +1144,6 @@ els.loginForm.addEventListener("submit", async (event) => {
     updateDashboardOverview(html);
     showDashboardHub();
     void loadDashboardOverview(html);
-    renderDiscoveredLinks(doc, finalUrl);
   } catch (err) {
     showError(err.message || t("Giriş isteği sırasında hata oluştu."));
   } finally {
@@ -1228,21 +1172,6 @@ els.moduleFilters.addEventListener("change", async (event) => {
   if (!select || !activeCategoryKey) return;
   activeFilterValues[select.dataset.filterName] = select.value;
   await openCategory(activeCategoryKey, { filterValues: activeFilterValues, filterName: select.dataset.filterName });
-});
-
-els.inspectPathForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const path = els.inspectPathInput.value.trim() || INDEX_PATH;
-  await inspectObsPath(path);
-});
-
-els.copyInspectHtmlBtn.addEventListener("click", async () => {
-  if (!lastInspectedHtml) return;
-  await navigator.clipboard.writeText(lastInspectedHtml);
-  els.copyInspectHtmlBtn.textContent = t("Kopyalandı");
-  setTimeout(() => {
-    els.copyInspectHtmlBtn.textContent = t("HTML Kopyala");
-  }, 1500);
 });
 
 els.refreshCaptchaBtn.addEventListener("click", async () => {
@@ -1281,10 +1210,22 @@ async function bootstrap() {
   const isAuth = sessionStorage.getItem(STORAGE_KEYS.authenticated) === "1";
 
   if (existingCookies && isAuth) {
-    const alive = await inspectObsPath(INDEX_PATH, LOGIN_PATH, { showOutput: false });
+    const { response, finalUrl } = await obsFetch(INDEX_PATH, {
+      method: "GET",
+      refererPath: LOGIN_PATH,
+    });
+    const html = await response.text();
+    const doc = parseHtml(html);
+    const alive = !isLoginPage(doc, finalUrl);
     if (alive) {
+      dashboardHomeHtml = html;
+      updateDashboardOverview(html);
       showDashboardHub();
       void loadDashboardOverview();
+    } else {
+      clearSession();
+      await initLoginPage();
+      showError(t("Oturum süresi doldu, lütfen tekrar giriş yapın."));
     }
   } else {
     clearSession();

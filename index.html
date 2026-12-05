@@ -46,17 +46,19 @@
 
     /* Arka plan: sakin bir gradyan, yumuşak ışık lekeleri ve nokta ızgara */
     #bg-fx { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: linear-gradient(180deg, #f8fafc 0%, #eef3f9 100%); }
-    #bg-fx::after {
-      content: ""; position: absolute; inset: 0; opacity: .4;
+    #bg-fx .cursor-pattern {
+      position: absolute; left: 50%; top: 50%; width: 68rem; height: 56rem;
+      margin: -28rem 0 0 -34rem; opacity: .4; will-change: transform;
       background-image: radial-gradient(#b6c3d4 1px, transparent 1px);
       background-size: 26px 26px;
-      -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 78%);
-              mask-image: radial-gradient(ellipse at center, #000 30%, transparent 78%);
+      -webkit-mask-image: radial-gradient(ellipse 34rem 28rem at center, #000 12%, transparent 100%);
+              mask-image: radial-gradient(ellipse 34rem 28rem at center, #000 12%, transparent 100%);
     }
-    #bg-fx .orb { position: absolute; border-radius: 9999px; filter: blur(84px); opacity: .5; will-change: transform; }
+    #bg-fx .orb { position: absolute; border-radius: 9999px; filter: blur(64px); opacity: .5; will-change: transform; }
     #bg-fx .orb-1 { width: 46vmax; height: 46vmax; left: -12vmax; top: -14vmax; background: #bcd3f2; }
     #bg-fx .orb-2 { width: 38vmax; height: 38vmax; right: -10vmax; top: 14vh; background: #c9ece6; }
     #bg-fx .orb-3 { width: 32vmax; height: 32vmax; left: 34vw; bottom: -16vmax; background: #d8d3f3; }
+    #bg-fx .cursor-glow { position: absolute; left: 50%; top: 50%; width: 560px; height: 560px; margin: -280px 0 0 -280px; border-radius: 50%; background: radial-gradient(circle at center, rgba(59, 130, 246, .2), transparent 70%); will-change: transform; }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
@@ -69,7 +71,10 @@
     body[data-theme="dark"] #bg-fx .orb-1 { background: #1e3a5f; }
     body[data-theme="dark"] #bg-fx .orb-2 { background: #134e4a; }
     body[data-theme="dark"] #bg-fx .orb-3 { background: #3b2e6e; }
-    body[data-theme="dark"] #bg-fx::after { background-image: radial-gradient(#334155 1px, transparent 1px); opacity: .55; }
+    body[data-theme="dark"] #bg-fx .cursor-pattern { background-image: radial-gradient(#334155 1px, transparent 1px); opacity: .55; }
+    body[data-theme="dark"] #bg-fx .cursor-glow { background: radial-gradient(circle at center, rgba(96, 165, 250, .16), transparent 70%); }
+    body[data-theme="dark"] #logout-btn:hover { background-color: rgba(127, 29, 29, .28) !important; border-color: rgba(248, 113, 113, .55) !important; color: #fecaca !important; }
+    body[data-theme="dark"] #logout-btn svg { color: #f87171; }
     body[data-theme="dark"] .bg-white { background-color: #111c2e !important; }
     body[data-theme="dark"] .bg-slate-50 { background-color: #0b1220 !important; }
     body[data-theme="dark"] .bg-slate-100 { background-color: #1e293b !important; }
@@ -168,9 +173,11 @@
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <!-- Fare hareketini izleyen dekoratif arka plan -->
   <div id="bg-fx" aria-hidden="true">
+    <span class="cursor-pattern"></span>
     <span class="orb orb-1"></span>
     <span class="orb orb-2"></span>
     <span class="orb orb-3"></span>
+    <span class="cursor-glow"></span>
   </div>
 
   <main class="relative z-10 mx-auto max-w-6xl px-4 pb-8 sm:pb-10">
@@ -195,9 +202,9 @@
         <button
           id="logout-btn"
           type="button"
-          class="hidden inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+          class="hidden inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4 shrink-0 text-red-600" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></svg>
           <span data-i18n>Çıkış Yap</span>
         </button>
       </div>
@@ -437,46 +444,6 @@
           </section>
         </div>
 
-        <!-- Geliştirici aracı: Yeni OBS sayfalarını keşfetmek için -->
-        <details class="rounded-xl border border-dashed border-slate-300 bg-white p-4">
-          <summary class="cursor-pointer text-sm font-medium text-slate-600" data-i18n>Yeni Sayfa Keşfet (geliştirici aracı)</summary>
-          <p class="mt-2 text-xs text-slate-500" data-i18n>Menüden sayfa yolunu çekip HTML çıktısını kopyalayabilirsiniz.</p>
-
-          <form id="inspect-path-form" class="mt-3 flex flex-wrap gap-2">
-            <input
-              id="inspect-path-input"
-              type="text"
-              placeholder="/oibs/std/index.aspx"
-              class="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs focus:border-slate-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              data-i18n="Sayfayı Çek"
-              class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
-            >
-              Sayfayı Çek
-            </button>
-          </form>
-
-          <ul id="discovered-links" class="mt-4 grid gap-2 sm:grid-cols-2"></ul>
-
-          <div id="inspect-output-wrap" class="mt-4 hidden space-y-2">
-            <div class="flex items-center justify-between">
-              <p id="inspect-meta" class="text-xs text-slate-600"></p>
-              <button
-                id="copy-inspect-html-btn"
-                type="button"
-                class="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-              >
-                <span data-i18n>HTML Kopyala</span>
-              </button>
-            </div>
-            <pre
-              id="inspect-html-preview"
-              class="max-h-72 overflow-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100"
-            ></pre>
-          </div>
-        </details>
       </div>
 
       <!-- Ortak Modül Görünümü -->
@@ -532,21 +499,29 @@
     (() => {
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const orbs = Array.from(document.querySelectorAll("#bg-fx .orb"));
-      const depth = [44, 28, 18];
+      const pattern = document.querySelector("#bg-fx .cursor-pattern");
+      const glow = document.querySelector("#bg-fx .cursor-glow");
+      const depth = [78, 52, 34];
       let targetX = 0, targetY = 0, x = 0, y = 0, frame = 0;
 
       const render = () => {
-        x += (targetX - x) * 0.06;
-        y += (targetY - y) * 0.06;
+        x += (targetX - x) * 0.12;
+        y += (targetY - y) * 0.12;
+        const offsetX = (x * window.innerWidth / 2).toFixed(1);
+        const offsetY = (y * window.innerHeight / 2).toFixed(1);
+        const cursorTransform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
+        pattern.style.transform = cursorTransform;
+        glow.style.transform = cursorTransform;
         orbs.forEach((orb, i) => {
           const dir = i % 2 ? -1 : 1;
           orb.style.transform = `translate3d(${(x * depth[i] * dir).toFixed(2)}px, ${(y * depth[i]).toFixed(2)}px, 0)`;
         });
-        const settled = Math.abs(targetX - x) < 0.0005 && Math.abs(targetY - y) < 0.0005;
+        const settled = Math.abs(targetX - x) < 0.001 && Math.abs(targetY - y) < 0.001;
         frame = settled ? 0 : requestAnimationFrame(render);
       };
 
       window.addEventListener("pointermove", (event) => {
+        if (event.pointerType === "touch") return;
         targetX = event.clientX / window.innerWidth - 0.5;
         targetY = event.clientY / window.innerHeight - 0.5;
         if (!frame) frame = requestAnimationFrame(render);
