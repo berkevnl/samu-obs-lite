@@ -3,25 +3,101 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SAMÜ LiteOBS</title>
+  <title>SAMÜ OBS Lite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif; transition: background-color 200ms ease, color 200ms ease; }
+
+    /* Giriş sonrası: tek seferlik yumuşak açılış, gruplar sırayla */
+    .rise { animation: rise 480ms cubic-bezier(.2,.7,.2,1) both; }
+    .rise-2 { animation-delay: 90ms; }
+    .rise-3 { animation-delay: 170ms; }
+    .rise-4 { animation-delay: 250ms; }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+    /* Hizmet satırları: hafif etkileşim */
+    .hub-item { transition: background-color 200ms ease; }
+    .tile { transition: transform 240ms cubic-bezier(.2,.7,.2,1), background-color 200ms ease; }
+    .hub-item:hover .tile { transform: scale(1.06); }
+    .chev { transition: transform 240ms cubic-bezier(.2,.7,.2,1), color 200ms ease; }
+    .hub-item:hover .chev { transform: translateX(3px); }
+
+    /* Renkli ikon zeminleri (grup başına bir ton) */
+    .tile-blue { background: #dbeafe; color: #1d4ed8; }
+    .tile-teal { background: #ccfbf1; color: #0f766e; }
+    .tile-violet { background: #ede9fe; color: #6d28d9; }
+    .panel-navy { background: #1e3a5f; }
+
+    /* Sabit üst çubuk */
+    .app-header { background-color: rgba(245, 247, 251, 0.92); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+
+    /* Üst çubuk butonlarındaki simgeler */
+    #theme-toggle::before {
+      content: ""; width: 16px; height: 16px; flex-shrink: 0; background-color: currentColor;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+              mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+    }
+
+    /* Koyu tema */
+    body[data-theme="dark"] { background: #0b1220 !important; color: #e2e8f0 !important; }
+    body[data-theme="dark"] .bg-white { background-color: #111c2e !important; }
+    body[data-theme="dark"] .bg-slate-50 { background-color: #0b1220 !important; }
+    body[data-theme="dark"] .bg-slate-100 { background-color: #1e293b !important; }
+    body[data-theme="dark"] .bg-slate-200 { background-color: #334155 !important; }
+    body[data-theme="dark"] .text-slate-900, body[data-theme="dark"] .text-slate-800 { color: #e2e8f0 !important; }
+    body[data-theme="dark"] .text-slate-700, body[data-theme="dark"] .text-slate-600 { color: #cbd5e1 !important; }
+    body[data-theme="dark"] .text-slate-500, body[data-theme="dark"] .text-slate-400 { color: #94a3b8 !important; }
+    body[data-theme="dark"] .border-slate-100, body[data-theme="dark"] .border-slate-200, body[data-theme="dark"] .border-slate-300 { border-color: #334155 !important; }
+    body[data-theme="dark"] .divide-slate-200 > * + * { border-color: #334155 !important; }
+    body[data-theme="dark"] .hub-item:hover { background-color: #172238 !important; }
+    body[data-theme="dark"] .app-header { background-color: rgba(11, 18, 32, 0.92) !important; border-color: #1e293b !important; }
+    body[data-theme="dark"] .tile-blue { background: rgba(59, 130, 246, 0.2) !important; color: #93c5fd !important; }
+    body[data-theme="dark"] .tile-teal { background: rgba(20, 184, 166, 0.2) !important; color: #5eead4 !important; }
+    body[data-theme="dark"] .tile-violet { background: rgba(139, 92, 246, 0.22) !important; color: #c4b5fd !important; }
+    body[data-theme="dark"] .panel-navy { background: #172c4a !important; }
+    body[data-theme="dark"] #theme-toggle::before {
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41'/%3E%3C/svg%3E") center / contain no-repeat;
+              mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    body[data-theme="dark"] input, body[data-theme="dark"] select { background-color: #111c2e; color: #e2e8f0; border-color: #475569; }
+    body[data-theme="dark"] #module-content [class*="bg-"][class*="-50"] { background-color: #172238 !important; }
+    body[data-theme="dark"] #module-content [class*="text-"][class*="-800"], body[data-theme="dark"] #module-content [class*="text-"][class*="-700"] { color: #dbeafe !important; }
+  </style>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900">
-  <main class="mx-auto max-w-5xl px-4 py-8 sm:py-10">
-    <header class="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+  <main class="mx-auto max-w-6xl px-4 pb-8 sm:pb-10">
+    <header class="app-header sticky top-0 z-30 -mx-4 mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 px-4 pb-4 pt-5 sm:pt-6">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-slate-900">SAMÜ LiteOBS</h1>
+        <h1 class="text-2xl font-bold tracking-tight text-slate-900">SAMÜ OBS Lite</h1>
         <p class="mt-1 text-sm text-slate-600">
-          Samsun Üniversitesi OBS için hafif, istemci taraflı panel
+          Samsun Üniversitesi OBS için açık kaynaklı, sade bir alternatif.
         </p>
       </div>
+      <div class="flex items-center gap-2">
+      <button
+        id="theme-toggle"
+        type="button"
+        aria-pressed="false"
+        class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+      >
+        Koyu tema
+      </button>
       <button
         id="logout-btn"
         type="button"
-        class="hidden rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+        class="hidden inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
       >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-4 w-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></svg>
         Çıkış Yap
       </button>
+      </div>
     </header>
 
     <!-- Giriş Ekranı -->
@@ -104,51 +180,151 @@
       </form>
     </section>
 
-    <!-- Oturum Açıldıktan Sonraki Ana Dashboard -->
-    <section id="dashboard-section" class="hidden space-y-6">
-      <!-- Kategori Seçim Ekranı -->
-      <div id="category-hub" class="space-y-6">
-        <div>
-          <h2 class="text-lg font-semibold text-slate-800">Kategoriler</h2>
-          <p class="mt-1 text-sm text-slate-500">
-            Görüntülemek istediğiniz modülü seçin.
-          </p>
+    <!-- Oturum Açıldıktan Sonraki Ana Sayfa -->
+    <section id="dashboard-section" class="hidden space-y-8">
+      <!-- Hizmet Merkezi -->
+      <div id="category-hub" class="space-y-8">
+        <!-- Öğrenci özeti -->
+        <section class="panel-navy rise rounded-xl p-5 text-white shadow-sm sm:p-6" aria-labelledby="welcome-title">
+          <div class="flex items-center gap-4">
+            <div class="relative h-16 w-16 shrink-0 overflow-hidden rounded-full bg-white/20 ring-2 ring-white/30 sm:h-20 sm:w-20">
+              <img id="profile-image" alt="Profil fotoğrafınız" class="hidden h-full w-full object-cover" />
+              <span id="profile-fallback" class="flex h-full w-full items-center justify-center text-xl font-semibold text-white">Ö</span>
+            </div>
+            <div class="min-w-0">
+              <p id="welcome-title" class="text-sm text-blue-100">Hoş geldin</p>
+              <h2 class="break-words text-2xl font-bold leading-tight text-white">
+                <span id="welcome-name">Öğrenci</span>
+              </h2>
+              <p id="student-number" class="mt-1 hidden text-sm text-blue-100"></p>
+            </div>
+          </div>
+
+          <dl class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="rounded-lg bg-white/10 p-4 ring-1 ring-inset ring-white/15">
+              <dt class="text-sm text-blue-100">AGNO</dt>
+              <dd id="overview-agno" class="mt-1 text-lg font-semibold text-white">Yükleniyor…</dd>
+            </div>
+            <div class="rounded-lg bg-white/10 p-4 ring-1 ring-inset ring-white/15">
+              <dt class="text-sm text-blue-100">Kayıt tarihi</dt>
+              <dd id="overview-registration" class="mt-1 text-lg font-semibold text-white">Yükleniyor…</dd>
+            </div>
+            <div class="rounded-lg bg-white/10 p-4 ring-1 ring-inset ring-white/15">
+              <dt class="text-sm text-blue-100">Aktif dönem</dt>
+              <dd id="overview-term" class="mt-1 text-base font-semibold text-white">Yükleniyor…</dd>
+            </div>
+            <div class="rounded-lg bg-white/10 p-4 ring-1 ring-inset ring-white/15">
+              <dt class="text-sm text-blue-100">Öğrenim bilgisi</dt>
+              <dd id="overview-learning" class="mt-1 text-base font-semibold text-white">Yükleniyor…</dd>
+            </div>
+          </dl>
+        </section>
+
+        <div class="rise rise-2">
+          <h2 class="text-xl font-bold text-slate-900">Hizmetler</h2>
+          <p class="mt-1 text-sm text-slate-600">Yapmak istediğin işlemi seç.</p>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <button
-            data-category="grades"
-            type="button"
-            class="category-card flex flex-col items-start rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-slate-400 hover:shadow"
-          >
-            <span class="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-medium text-white">
-              Aktif
-            </span>
-            <h3 class="mt-3 text-base font-semibold text-slate-900">Not Listesi</h3>
-            <p class="mt-1 text-xs text-slate-500">
-              Dönem dersleri, vize/final sınav notları, ortalama ve harf notları.
-            </p>
-          </button>
+        <div class="grid gap-8 md:grid-cols-2">
+          <section aria-labelledby="academic-tools-title" class="rise rise-2">
+            <h3 id="academic-tools-title" class="mb-3 flex items-center gap-2 text-base font-semibold text-slate-800">
+              <span class="h-2.5 w-2.5 rounded-full bg-blue-600" aria-hidden="true"></span>Ders ve başarı
+            </h3>
+            <ul class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <li>
+                <button data-category="grades" type="button" class="category-card hub-item group flex min-h-16 w-full items-center gap-4 p-4 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700">
+                  <span class="tile tile-blue flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3.75h7l4 4v12.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z"/><path stroke-linecap="round" d="M14 4v4h4M9 13h6M9 16h6"/></svg></span>
+                  <span class="min-w-0 flex-1"><span class="block text-base font-semibold text-slate-900">Not Listesi</span><span class="mt-0.5 block text-sm text-slate-500">Dönem notlarını ve harf notlarını gör.</span></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chev h-5 w-5 shrink-0 text-slate-400" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </li>
+              <li>
+                <button data-category="enrolled" type="button" class="category-card hub-item group flex min-h-16 w-full items-center gap-4 p-4 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700">
+                  <span class="tile tile-blue flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v16H7.5A2.5 2.5 0 0 0 5 21V5.5Z"/><path stroke-linecap="round" d="M5 17.5A2.5 2.5 0 0 1 7.5 15H19M9 7h6M9 10h6"/></svg></span>
+                  <span class="min-w-0 flex-1"><span class="block text-base font-semibold text-slate-900">Alınan Dersler</span><span class="mt-0.5 block text-sm text-slate-500">Kayıtlı derslerini, kredi ve AKTS bilgilerini gör.</span></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chev h-5 w-5 shrink-0 text-slate-400" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </li>
+              <li>
+                <button data-category="attendance" type="button" class="category-card hub-item group flex min-h-16 w-full items-center gap-4 p-4 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700">
+                  <span class="tile tile-blue flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><circle cx="12" cy="12" r="8.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/></svg></span>
+                  <span class="min-w-0 flex-1"><span class="block text-base font-semibold text-slate-900">Devamsızlık Durumu</span><span class="mt-0.5 block text-sm text-slate-500">Derslere katılımını ve devamsızlığını kontrol et.</span></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chev h-5 w-5 shrink-0 text-slate-400" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </li>
+            </ul>
+          </section>
 
-          <button
-            data-category="enrolled"
-            type="button"
-            class="category-card flex flex-col items-start rounded-xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-slate-400 hover:shadow"
-          >
-            <span class="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-medium text-white">
-              Aktif
-            </span>
-            <h3 class="mt-3 text-base font-semibold text-slate-900">Alınan Dersler</h3>
-            <p class="mt-1 text-xs text-slate-500">
-              Kayıtlı dersler, kredi, AKTS, T+U, öğretim elemanı ve program özeti.
-            </p>
-          </button>
+          <section aria-labelledby="planning-tools-title" class="rise rise-3">
+            <h3 id="planning-tools-title" class="mb-3 flex items-center gap-2 text-base font-semibold text-slate-800">
+              <span class="h-2.5 w-2.5 rounded-full bg-teal-600" aria-hidden="true"></span>Program ve takvim
+            </h3>
+            <ul class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <li>
+                <button data-category="schedule" type="button" class="category-card hub-item group flex min-h-16 w-full items-center gap-4 p-4 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700">
+                  <span class="tile tile-teal flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path stroke-linecap="round" d="M8 3v4M16 3v4M4 9h16"/></svg></span>
+                  <span class="min-w-0 flex-1"><span class="block text-base font-semibold text-slate-900">Ders Programım</span><span class="mt-0.5 block text-sm text-slate-500">Haftalık derslerini gün ve saate göre gör.</span></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chev h-5 w-5 shrink-0 text-slate-400" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </li>
+              <li>
+                <button data-category="departmentSchedule" type="button" class="category-card hub-item group flex min-h-16 w-full items-center gap-4 p-4 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700">
+                  <span class="tile tile-teal flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 20V6l8-3 8 3v14M2.5 20h19M10 20v-4h4v4"/></svg></span>
+                  <span class="min-w-0 flex-1"><span class="block text-base font-semibold text-slate-900">Bölüm Ders Programı</span><span class="mt-0.5 block text-sm text-slate-500">Program ve sınıf seçerek bölümün çizelgesine bak.</span></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chev h-5 w-5 shrink-0 text-slate-400" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </li>
+              <li>
+                <button data-category="exams" type="button" class="category-card hub-item group flex min-h-16 w-full items-center gap-4 p-4 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700">
+                  <span class="tile tile-teal flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><rect x="4" y="5" width="16" height="15" rx="2"/><path stroke-linecap="round" d="M8 3v4M16 3v4M4 9h16M8 13h3M8 16h6"/></svg></span>
+                  <span class="min-w-0 flex-1"><span class="block text-base font-semibold text-slate-900">Sınav Takvimi</span><span class="mt-0.5 block text-sm text-slate-500">Sınav günlerini, saatlerini ve derslikleri gör.</span></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chev h-5 w-5 shrink-0 text-slate-400" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </li>
+              <li>
+                <button data-category="calendar" type="button" class="category-card hub-item group flex min-h-16 w-full items-center gap-4 p-4 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700">
+                  <span class="tile tile-teal flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path stroke-linecap="round" d="M8 3v4M16 3v4M4 9h16"/><path stroke-linecap="round" d="M8 13h.01M12 13h.01M16 13h.01M8 16h.01M12 16h.01"/></svg></span>
+                  <span class="min-w-0 flex-1"><span class="block text-base font-semibold text-slate-900">Akademik Takvim</span><span class="mt-0.5 block text-sm text-slate-500">Dönem başlangıçlarını ve önemli tarihleri gör.</span></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chev h-5 w-5 shrink-0 text-slate-400" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <section aria-labelledby="information-tools-title" class="rise rise-4 md:col-span-2">
+            <h3 id="information-tools-title" class="mb-3 flex items-center gap-2 text-base font-semibold text-slate-800">
+              <span class="h-2.5 w-2.5 rounded-full bg-violet-600" aria-hidden="true"></span>Bilgiler ve iletişim
+            </h3>
+            <ul class="grid divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm md:grid-cols-3 md:divide-x md:divide-y-0">
+              <li>
+                <button data-category="announcements" type="button" class="category-card hub-item group flex min-h-16 w-full items-center gap-4 p-4 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700">
+                  <span class="tile tile-violet flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><path stroke-linecap="round" stroke-linejoin="round" d="M4 14V9a2 2 0 0 1 2-2h3l8-3v15l-8-3H6a2 2 0 0 1-2-2ZM9 16l1.5 4h3L12 16"/></svg></span>
+                  <span class="min-w-0 flex-1"><span class="block text-base font-semibold text-slate-900">Duyurular</span><span class="mt-0.5 block text-sm text-slate-500">Üniversite ve öğretim elemanı duyuruları.</span></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chev h-5 w-5 shrink-0 text-slate-400" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </li>
+              <li>
+                <button data-category="advisor" type="button" class="category-card hub-item group flex min-h-16 w-full items-center gap-4 p-4 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700">
+                  <span class="tile tile-violet flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><circle cx="12" cy="8" r="3.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 20a7 7 0 0 1 14 0"/></svg></span>
+                  <span class="min-w-0 flex-1"><span class="block text-base font-semibold text-slate-900">Danışman Bilgileri</span><span class="mt-0.5 block text-sm text-slate-500">Akademik danışmanının iletişim bilgileri.</span></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chev h-5 w-5 shrink-0 text-slate-400" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </li>
+              <li>
+                <button data-category="internship" type="button" class="category-card hub-item group flex min-h-16 w-full items-center gap-4 p-4 text-left hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700">
+                  <span class="tile tile-violet flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><rect x="4" y="7" width="16" height="13" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-11 5h16"/></svg></span>
+                  <span class="min-w-0 flex-1"><span class="block text-base font-semibold text-slate-900">Staj Bilgileri</span><span class="mt-0.5 block text-sm text-slate-500">OBS’deki staj kaydını ve durumunu gör.</span></span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="chev h-5 w-5 shrink-0 text-slate-400" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/></svg>
+                </button>
+              </li>
+            </ul>
+          </section>
         </div>
 
-        <!-- Yeni Kategoriler İçin Sayfa & HTML Keşif Aracı -->
-        <details class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <summary class="cursor-pointer text-sm font-semibold text-slate-800">
-            Yeni Sayfa Keşfet (Devamsızlık vb. entegrasyonu için)
+        <!-- Geliştirici aracı: Yeni OBS sayfalarını keşfetmek için -->
+        <details class="rounded-xl border border-dashed border-slate-300 bg-white p-4">
+          <summary class="cursor-pointer text-sm font-medium text-slate-600">
+            Yeni Sayfa Keşfet (geliştirici aracı)
           </summary>
           <p class="mt-2 text-xs text-slate-500">
             Menüden sayfa yolunu çekip HTML çıktısını kopyalayabilirsiniz.
@@ -208,12 +384,15 @@
             ></span>
           </div>
 
-          <div id="semester-wrap" class="flex items-center gap-2">
-            <label for="semester-select" class="text-sm font-medium text-slate-600">Dönem:</label>
-            <select
-              id="semester-select"
-              class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800 focus:border-slate-500 focus:outline-none disabled:opacity-50"
-            ></select>
+          <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
+            <div id="semester-wrap" class="flex items-center gap-2">
+              <label for="semester-select" class="text-sm font-medium text-slate-600">Dönem:</label>
+              <select
+                id="semester-select"
+                class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800 focus:border-slate-500 focus:outline-none disabled:opacity-50"
+              ></select>
+            </div>
+            <div id="module-filters" class="flex flex-wrap items-center justify-end gap-2"></div>
           </div>
         </div>
 
