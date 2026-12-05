@@ -45,28 +45,20 @@
               mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E") center / contain no-repeat;
     }
 
-    /* Arka plan: kampüs haritası. İnce eş yükselti çizgileri, imleç çevresinde aydınlanan bir ışık ve iki sakin renk katmanı. */
+    /* Arka plan: çizim bir manzara. Yumuşak gökyüzü, üç katman tepe silüeti ve yavaşça süzülen bulutlar. Yalnızca transform animasyonu kullanılır. */
     #bg-fx { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
-      background:
-        radial-gradient(1100px 760px at 12% 8%, #e6eef9 0%, transparent 62%),
-        radial-gradient(900px 640px at 92% 96%, #e2f3ef 0%, transparent 62%),
-        linear-gradient(180deg, #f7f9fc 0%, #eef3f8 100%); }
-    #bg-fx .cursor-pattern {
-      position: absolute; left: -10vw; top: -10vh; width: 120vw; height: 120vh;
-      opacity: .5; animation: bg-drift 70s ease-in-out infinite alternate;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480' viewBox='0 0 480 480'%3E%3Cg fill='none' stroke='%231e3a5f' stroke-width='1.2'%3E%3Cpath%20d=%27M0%2040%20C120%20-30%20200%20110%20240%2040%20S360%20-30%20480%2040%27/%3E%3Cpath%20d=%27M0%20120%20C120%2050%20200%20190%20240%20120%20S360%2050%20480%20120%27/%3E%3Cpath%20d=%27M0%20200%20C120%20130%20200%20270%20240%20200%20S360%20130%20480%20200%27/%3E%3Cpath%20d=%27M0%20280%20C120%20210%20200%20350%20240%20280%20S360%20210%20480%20280%27/%3E%3Cpath%20d=%27M0%20360%20C120%20290%20200%20430%20240%20360%20S360%20290%20480%20360%27/%3E%3Cpath%20d=%27M0%20440%20C120%20370%20200%20510%20240%20440%20S360%20370%20480%20440%27/%3E%3C/g%3E%3C/svg%3E");
-      background-size: 480px 480px;
-      -webkit-mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, #000 25%, transparent 100%);
-              mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, #000 25%, transparent 100%);
-    }
-    #bg-fx .orb { position: absolute; border-radius: 9999px; filter: blur(90px); opacity: .35; animation: orb-float 48s ease-in-out infinite alternate; }
-    #bg-fx .orb-1 { width: 46vmax; height: 46vmax; left: -14vmax; top: -16vmax; background: #cfe0f5; }
-    #bg-fx .orb-2 { width: 38vmax; height: 38vmax; right: -12vmax; top: 18vh; background: #d2efe9; }
-    #bg-fx .orb-3 { width: 30vmax; height: 30vmax; left: 36vw; bottom: -18vmax; background: #e3e0f7; }
-    #bg-fx .cursor-glow { position: absolute; left: 50%; top: 50%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%; background: radial-gradient(circle at center, rgba(30, 58, 95, .12) 0%, rgba(56, 189, 248, .06) 40%, transparent 70%); }
+      background: linear-gradient(180deg, #e6effa 0%, #f4f8fc 60%, #eaf2f6 100%); }
+    #bg-fx .sun { position: absolute; left: 50%; top: 12vh; width: 560px; height: 560px; margin: -280px 0 0 -280px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, .95) 0%, rgba(186, 220, 246, .35) 35%, transparent 70%); }
+    #bg-fx .cloud { position: absolute; top: 14vh; left: -420px; width: 380px; height: 90px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(255, 255, 255, .85) 0%, rgba(255, 255, 255, 0) 70%); animation: cloud-drift 110s linear infinite; }
+    #bg-fx .cloud-2 { top: 28vh; width: 300px; height: 70px; animation-duration: 150s; animation-delay: -60s; }
+    #bg-fx .hill { position: absolute; left: 0; width: 200%; background-repeat: repeat-x; background-size: 50% 100%; animation: hill-drift linear infinite; }
+    #bg-fx .hill-1 { bottom: -4vh; height: 42vh; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 160 C150 90 300 110 450 150 S700 200 850 130 S1100 90 1200 160 L1200 300 L0 300 Z' fill='%23cddff1'/%3E%3C/svg%3E"); animation-duration: 140s; }
+    #bg-fx .hill-2 { bottom: -4vh; height: 36vh; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 200 C180 130 320 150 480 200 S760 240 900 170 S1120 140 1200 200 L1200 300 L0 300 Z' fill='%23aac8e6'/%3E%3C/svg%3E"); animation-duration: 100s; animation-direction: reverse; }
+    #bg-fx .hill-3 { bottom: -4vh; height: 30vh; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 240 C200 190 380 200 560 240 S860 270 1000 220 S1130 210 1200 240 L1200 300 L0 300 Z' fill='%2384add5'/%3E%3C/svg%3E"); animation-duration: 70s; }
+    #bg-fx .stars { display: none; position: absolute; inset: 0; background-image: radial-gradient(1px 1px at 12% 18%, #ffffff, transparent), radial-gradient(1px 1px at 37% 9%, #e2e8f0, transparent), radial-gradient(1.5px 1.5px at 62% 22%, #ffffff, transparent), radial-gradient(1px 1px at 84% 12%, #cbd5e1, transparent), radial-gradient(1px 1px at 22% 36%, #e2e8f0, transparent), radial-gradient(1px 1px at 73% 40%, #ffffff, transparent), radial-gradient(1.5px 1.5px at 92% 33%, #e2e8f0, transparent), radial-gradient(1px 1px at 50% 28%, #cbd5e1, transparent); }
 
-    @keyframes bg-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-40px, -24px, 0); } }
-    @keyframes orb-float { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(28px, 18px, 0); } }
+    @keyframes cloud-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(100vw + 480px), 0, 0); } }
+    @keyframes hill-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
 
     @media (prefers-reduced-motion: reduce) {
       #bg-fx * { animation: none !important; }
@@ -75,19 +67,15 @@
 
     /* Koyu tema */
     body[data-theme="dark"] { background: #0b1220 !important; color: #e2e8f0 !important; }
-    /* İmleç takibi her karede konum güncellediği için arka plan katmanlarında geçiş olmamalı */
+    /* Arka plan katmanları hareket ettiği için geçiş olmamalı */
     #bg-fx, #bg-fx * { transition: none !important; }
-    body[data-theme="dark"] #bg-fx {
-      background:
-        radial-gradient(1100px 760px at 12% 8%, #13294a 0%, transparent 62%),
-        radial-gradient(900px 640px at 92% 96%, #0f2f36 0%, transparent 62%),
-        linear-gradient(180deg, #0b1220 0%, #0d1828 100%); }
-    body[data-theme="dark"] #bg-fx .cursor-pattern { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480' viewBox='0 0 480 480'%3E%3Cg fill='none' stroke='%2338bdf8' stroke-width='1.2'%3E%3Cpath%20d=%27M0%2040%20C120%20-30%20200%20110%20240%2040%20S360%20-30%20480%2040%27/%3E%3Cpath%20d=%27M0%20120%20C120%2050%20200%20190%20240%20120%20S360%2050%20480%20120%27/%3E%3Cpath%20d=%27M0%20200%20C120%20130%20200%20270%20240%20200%20S360%20130%20480%20200%27/%3E%3Cpath%20d=%27M0%20280%20C120%20210%20200%20350%20240%20280%20S360%20210%20480%20280%27/%3E%3Cpath%20d=%27M0%20360%20C120%20290%20200%20430%20240%20360%20S360%20290%20480%20360%27/%3E%3Cpath%20d=%27M0%20440%20C120%20370%20200%20510%20240%20440%20S360%20370%20480%20440%27/%3E%3C/g%3E%3C/svg%3E"); opacity: .32; }
-    body[data-theme="dark"] #bg-fx .orb { opacity: .22; }
-    body[data-theme="dark"] #bg-fx .orb-1 { background: #1e3a5f; }
-    body[data-theme="dark"] #bg-fx .orb-2 { background: #134e4a; }
-    body[data-theme="dark"] #bg-fx .orb-3 { background: #3b2e6e; }
-    body[data-theme="dark"] #bg-fx .cursor-glow { background: radial-gradient(circle at center, rgba(56, 189, 248, .14) 0%, rgba(56, 189, 248, .05) 40%, transparent 70%); }
+    body[data-theme="dark"] #bg-fx { background: linear-gradient(180deg, #0a1426 0%, #0f1d33 70%, #0d1a2c 100%); }
+    body[data-theme="dark"] #bg-fx .sun { background: radial-gradient(circle, rgba(226, 232, 240, .28) 0%, rgba(96, 165, 250, .10) 35%, transparent 70%); }
+    body[data-theme="dark"] #bg-fx .cloud { background: radial-gradient(ellipse at center, rgba(148, 163, 184, .18) 0%, rgba(148, 163, 184, 0) 70%); }
+    body[data-theme="dark"] #bg-fx .stars { display: block; }
+    body[data-theme="dark"] #bg-fx .hill-1 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 160 C150 90 300 110 450 150 S700 200 850 130 S1100 90 1200 160 L1200 300 L0 300 Z' fill='%2314294a'/%3E%3C/svg%3E"); }
+    body[data-theme="dark"] #bg-fx .hill-2 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 200 C180 130 320 150 480 200 S760 240 900 170 S1120 140 1200 200 L1200 300 L0 300 Z' fill='%2310233f'/%3E%3C/svg%3E"); }
+    body[data-theme="dark"] #bg-fx .hill-3 { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 240 C200 190 380 200 560 240 S860 270 1000 220 S1130 210 1200 240 L1200 300 L0 300 Z' fill='%230b1b33'/%3E%3C/svg%3E"); }
     body[data-theme="dark"] #logout-btn:hover { background-color: rgba(127, 29, 29, .28) !important; border-color: rgba(248, 113, 113, .55) !important; color: #fecaca !important; }
     body[data-theme="dark"] #logout-btn svg { color: #f87171; }
     body[data-theme="dark"] .bg-white { background-color: #111c2e !important; }
@@ -196,11 +184,13 @@
 <body class="min-h-screen bg-slate-50 text-slate-900">
   <!-- Fare hareketini izleyen dekoratif arka plan -->
   <div id="bg-fx" aria-hidden="true">
-    <span class="cursor-pattern"></span>
-    <span class="orb orb-1"></span>
-    <span class="orb orb-2"></span>
-    <span class="orb orb-3"></span>
-    <span class="cursor-glow"></span>
+    <span class="stars"></span>
+    <span class="sun"></span>
+    <span class="cloud"></span>
+    <span class="cloud cloud-2"></span>
+    <span class="hill hill-1"></span>
+    <span class="hill hill-2"></span>
+    <span class="hill hill-3"></span>
   </div>
 
     <header class="app-header sticky top-0 z-30 mb-8 border-b border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_30px_-14px_rgba(15,23,42,0.18)]">
