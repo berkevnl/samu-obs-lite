@@ -85,6 +85,13 @@
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; background-clip: padding-box; }
     html:has(body[data-theme="dark"]) ::-webkit-scrollbar-thumb { background: #334155; background-clip: padding-box; }
     html:has(body[data-theme="dark"]) ::-webkit-scrollbar-thumb:hover { background: #475569; background-clip: padding-box; }
+    /* İmleci takip eden çok hafif ışık: yalnızca transform/opacity, hareket bitince döngü durur. */
+    #bg-fx .glow { position: absolute; left: 0; top: 0; width: 560px; height: 560px; margin: -280px 0 0 -280px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(96,165,250,.16) 0%, rgba(96,165,250,0) 65%);
+      opacity: 0; transition: opacity .8s ease; will-change: transform; }
+    #bg-fx .glow.is-on { opacity: 1; }
+    body[data-theme="dark"] #bg-fx .glow { background: radial-gradient(circle, rgba(56,189,248,.09) 0%, rgba(56,189,248,0) 65%); }
+
     /* Açık temada otomatik doldurulan kutular beyaz kalsın (koyu temadan kalan renk olmasın) */
     body:not([data-theme="dark"]) input:-webkit-autofill, body:not([data-theme="dark"]) input:-webkit-autofill:hover, body:not([data-theme="dark"]) input:-webkit-autofill:focus {
       -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important; -webkit-text-fill-color: #0f172a !important; }
@@ -201,6 +208,7 @@
     <span class="hill hill-1"></span>
     <span class="hill hill-2"></span>
     <span class="hill hill-3"></span>
+    <span class="glow"></span>
   </div>
 
     <header class="app-header sticky top-0 z-30 mb-8 border-b border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_10px_30px_-14px_rgba(15,23,42,0.18)]">
@@ -531,5 +539,29 @@
   </main>
 
   <script type="module" src="./app.js"></script>
+  <script>
+    // İmleç ışığı: yumuşak takip (lerp), hareket bitince rAF döngüsü durur. Dokunmatik ve hareket azaltma tercihinde kapalı.
+    (function () {
+      var glow = document.querySelector('#bg-fx .glow');
+      if (!glow || !window.matchMedia('(pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var tx = 0, ty = 0, x = 0, y = 0, raf = 0;
+      function frame() {
+        x += (tx - x) * 0.12;
+        y += (ty - y) * 0.12;
+        glow.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
+        if (Math.abs(tx - x) > 0.3 || Math.abs(ty - y) > 0.3) {
+          raf = requestAnimationFrame(frame);
+        } else {
+          raf = 0;
+        }
+      }
+      window.addEventListener('pointermove', function (e) {
+        tx = e.clientX; ty = e.clientY;
+        glow.classList.add('is-on');
+        if (!raf) raf = requestAnimationFrame(frame);
+      }, { passive: true });
+      document.addEventListener('mouseout', function (e) { if (!e.relatedTarget) glow.classList.remove('is-on'); });
+    })();
+  </script>
 </body>
 </html>
