@@ -1,0 +1,160 @@
+// Basit çeviri altyapısı. Anahtarlar Türkçe kaynak metinlerdir; İngilizce karşılık
+// bulunmazsa Türkçe metin gösterilir. {değişken} biçimindeki yer tutucular desteklenir.
+import { getPref, setPref } from "./prefs.js";
+
+const EN = {
+  "Samsun Üniversitesi OBS için açık kaynaklı, sade bir alternatif.": "An open-source, simple alternative to the Samsun University OBS portal.",
+  "Koyu tema": "Dark theme",
+  "Açık tema": "Light theme",
+  "Çıkış Yap": "Log out",
+  "Dil seçimi": "Language",
+  "Öğrenci Girişi": "Student sign-in",
+  "OBS bilgilerinle giriş yap.": "Sign in with your OBS details.",
+  "Şifren tarayıcıda saklanmaz. Bilgiler yalnızca OBS'ye iletilir, oturum sekme kapanınca silinir.": "Your password is not stored in the browser. Details are sent only to OBS, and the session ends when you close the tab.",
+  "Öğrenci numarası": "Student number",
+  "Şifre": "Password",
+  "Güvenlik sorusu": "Security question",
+  "Görseldeki iki sayının toplamını yaz.": "Type the sum of the two numbers in the image.",
+  "Sonuç": "Answer",
+  "Güvenlik sorusunu yenile": "Refresh the security question",
+  "Yenile": "Refresh",
+  "Giriş Yap": "Sign in",
+  "Giriş yapılıyor...": "Signing in...",
+  "OBS Güvenlik Sorusu": "OBS security question",
+  "Profil fotoğrafınız": "Your profile photo",
+  "Hoş geldin": "Welcome",
+  "Öğrenci": "Student",
+  "AGNO": "GPA",
+  "Kayıt tarihi": "Registration date",
+  "Aktif dönem": "Current term",
+  "Öğrenim bilgisi": "Program info",
+  "Yükleniyor…": "Loading…",
+  "OBS verisi yok": "No OBS data",
+  "Hizmetler": "Services",
+  "Yapmak istediğin işlemi seç.": "Choose the service you need.",
+  "Ders ve başarı": "Courses & grades",
+  "Program ve takvim": "Schedule & calendar",
+  "Bilgiler ve iletişim": "Information & contact",
+  "Not Listesi": "Grades",
+  "Dönem notlarını ve harf notlarını gör.": "View term grades and letter grades.",
+  "Alınan Dersler": "Enrolled courses",
+  "Kayıtlı derslerini, kredi ve AKTS bilgilerini gör.": "See your enrolled courses, credits and ECTS.",
+  "Devamsızlık Durumu": "Attendance",
+  "Derslere katılımını ve devamsızlığını kontrol et.": "Check your attendance in each course.",
+  "Ders Programım": "My timetable",
+  "Haftalık derslerini gün ve saate göre gör.": "See your weekly classes by day and time.",
+  "Bölüm Ders Programı": "Department timetable",
+  "Program ve sınıf seçerek bölümün çizelgesine bak.": "Choose a program and year to view the department timetable.",
+  "Sınav Takvimi": "Exam schedule",
+  "Sınav günlerini, saatlerini ve derslikleri gör.": "See exam dates, times and rooms.",
+  "Akademik Takvim": "Academic calendar",
+  "Dönem başlangıçlarını ve önemli tarihleri gör.": "See term start dates and important dates.",
+  "Duyurular": "Announcements",
+  "Üniversite ve öğretim elemanı duyuruları.": "University and instructor announcements.",
+  "Danışman Bilgileri": "Advisor details",
+  "Akademik danışmanının iletişim bilgileri.": "Your academic advisor's contact details.",
+  "Staj Bilgileri": "Internship info",
+  "OBS’deki staj kaydını ve durumunu gör.": "See your internship record and status in OBS.",
+  "Dönem:": "Term:",
+  "Veriler yükleniyor...": "Loading data...",
+  "Lütfen tüm alanları doldurun.": "Please fill in all fields.",
+  "Giriş başarısız. Kullanıcı adı, şifre veya güvenlik kodunu kontrol edin.": "Sign-in failed. Check your student number, password or security answer.",
+  "Giriş isteği sırasında hata oluştu.": "An error occurred during sign-in.",
+  "Öğrenci numarası veya şifre geçersiz.": "Student number or password is incorrect.",
+  "Güvenlik sorusu hatalı.": "Security answer is incorrect.",
+  "Öğrenci Numarası": "Student number",
+  "Oturum süresi doldu, lütfen tekrar giriş yapın.": "Your session expired. Please sign in again.",
+  "OBS bağlantısı başlatılamadı.": "Could not connect to OBS.",
+  "Güvenlik kodu yüklenemedi (HTTP {status}).": "Could not load the security question (HTTP {status}).",
+  "OBS giriş sayfası alınamadı (HTTP {status}).": "Could not load the OBS sign-in page (HTTP {status}).",
+  "{title} içeriği sayfada bulunamadı.": "No {title} content was found on the page.",
+  "{title} yüklenirken hata oluştu: {msg}": "Error loading {title}: {msg}",
+  "Bu dönem için not kaydı bulunamadı.": "No grade records for this term.",
+  "Bu dönem için alınan ders bulunamadı.": "No enrolled courses for this term.",
+  "Bu sayfada gösterilecek kayıt bulunamadı.": "No records to show on this page.",
+  "OBS sayfasında görüntülenecek staj kaydı bulunmuyor.": "There is no internship record to show in OBS.",
+  "Bu dönem için haftalık ders programı bulunamadı.": "No weekly timetable found for this term.",
+  "Ders adı belirtilmemiş": "Course name not provided",
+  "Ders yok": "No classes",
+  "Henüz sınav notu girilmedi": "No exam grades entered yet",
+  "Şube": "Section",
+  "{n} ders": "{n} courses",
+  "{n} ders · {m} gün": "{n} classes · {m} days",
+  "{n} bilgi": "{n} details",
+  "{n} kayıt": "{n} records",
+  "Staj kaydı": "Internship record",
+  "Ortalama": "Average",
+  "Toplam Ders": "Total courses",
+  "Toplam Kredi": "Total credits",
+  "Toplam AKTS": "Total ECTS",
+  "Sonuçlanan": "Completed",
+  "Kredi": "Credit",
+  "AKTS": "ECTS",
+  "Başlangıç": "Start",
+  "Bitiş": "End",
+  "Derslik": "Room",
+  "Öğretim elemanı": "Instructor",
+  "Ad Soyad": "Full name",
+  "Fakülte": "Faculty",
+  "Bölüm": "Department",
+  "Program": "Program",
+  "Telefon": "Phone",
+  "E-posta": "Email",
+  "Sınıf": "Year",
+  "Sınav Tipi": "Exam type",
+  "Vize": "Midterm",
+  "Final": "Final",
+  "Pazartesi": "Monday",
+  "Salı": "Tuesday",
+  "Çarşamba": "Wednesday",
+  "Perşembe": "Thursday",
+  "Cuma": "Friday",
+  "Cumartesi": "Saturday",
+  "Pazar": "Sunday",
+  "Ders Programı": "Timetable",
+  "Ana sayfa": "Home",
+};
+
+const DICTIONARIES = { en: EN, tr: {} };
+
+let lang = getPref("samu_lang", "tr") === "en" ? "en" : "tr";
+
+export function getLang() {
+  return lang;
+}
+
+export function t(key, vars) {
+  let text = DICTIONARIES[lang][key] || key;
+  if (vars) {
+    for (const [name, value] of Object.entries(vars)) {
+      text = text.replaceAll(`{${name}}`, String(value));
+    }
+  }
+  return text;
+}
+
+export function setLang(next) {
+  lang = next === "en" ? "en" : "tr";
+  setPref("samu_lang", lang);
+  document.documentElement.lang = lang;
+}
+
+// data-i18n: metin, data-i18n-placeholder / -title / -label: öznitelikler.
+// Kaynak (Türkçe) metin ilk çağrıda saklanır, böylece dil değişince yeniden çevrilebilir.
+export function applyStaticTranslations(root = document) {
+  document.documentElement.lang = lang;
+  for (const el of root.querySelectorAll("[data-i18n]")) {
+    el.dataset.i18nSrc ??= el.textContent.trim();
+    el.textContent = t(el.dataset.i18nSrc);
+  }
+  const attributeMap = [
+    ["data-i18n-placeholder", "placeholder"],
+    ["data-i18n-title", "title"],
+    ["data-i18n-label", "aria-label"],
+  ];
+  for (const [attr, prop] of attributeMap) {
+    for (const el of root.querySelectorAll(`[${attr}]`)) {
+      el.setAttribute(prop, t(el.getAttribute(attr)));
+    }
+  }
+}

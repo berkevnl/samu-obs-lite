@@ -5,22 +5,42 @@ function cleanText(raw) {
 function parseExamsCell(cell) {
   if (!cell) return [];
 
-  const spans = Array.from(cell.querySelectorAll(":scope > span"));
-  const rawEntries =
-    spans.length > 0
-      ? spans.map((span) => cleanText(span.textContent)).filter(Boolean)
-      : [cleanText(cell.textContent)].filter(Boolean);
+  // Her <span>, <div> veya <br> ile ayrılmış satır ayrı bir not girişidir.
+  const clone = cell.cloneNode(true);
+  for (const br of clone.querySelectorAll("br")) br.replaceWith("\n");
+  const lines = [];
+  const spans = Array.from(clone.querySelectorAll(":scope > span, :scope > div"));
+  if (spans.length > 0) {
+    for (const span of spans) lines.push(span.textContent);
+  } else {
+    lines.push(clone.textContent);
+  }
 
-  return rawEntries.map((entry) => {
-    const colonIdx = entry.indexOf(":");
-    if (colonIdx === -1) {
-      return { label: "Not", score: entry };
+  const entries = [];
+  for (const line of lines.flatMap((text) => text.split(/\n|\r/))) {
+    const text = cleanText(line);
+    if (!text) continue;
+    // Aynı satırda "Vize: 60 Final: 70" gibi birden çok not olabilir.
+    const pairs = Array.from(text.matchAll(/([^:]+?)\s*:\s*(\S+)/g));
+    if (pairs.length === 0) {
+      entries.push({ label: "Not", score: text });
+      continue;
     }
-    return {
-      label: entry.slice(0, colonIdx).trim(),
-      score: entry.slice(colonIdx + 1).trim(),
-    };
-  });
+    for (const [, label, score] of pairs) {
+      entries.push({ label: cleanText(label), score: cleanText(score) });
+    }
+  }
+  return entries;
+}
+
+// "teorik:0 uygulama:0" → "Teorik: 0 | Uygulama: 0". Etiket yoksa metni olduğu gibi bırakır.
+function formatLabelPairs(text) {
+  const value = cleanText((text || "").replace(/[()]/g, " "));
+  const pairs = Array.from(value.matchAll(/([A-Za-zÇĞİÖŞÜçğıöşü][A-Za-zÇĞİÖŞÜçğıöşü ]*?)\s*:\s*([^\s|]+)/g));
+  if (pairs.length === 0) return value;
+  return pairs
+    .map(([, label, val]) => `${cleanText(label).replace(/^./, (c) => c.toLocaleUpperCase("tr-TR"))}: ${val}`)
+    .join(" | ");
 }
 
 function parseSemesters(doc) {
@@ -33,26 +53,131 @@ function parseSemesters(doc) {
 }
 
 function parseFormState(doc) {
-  const val = (selector) => doc.querySelector(selector)?.value || "";
-  return {
-    viewState: val('input[name="__VIEWSTATE"]'),
-    viewStateGenerator: val('input[name="__VIEWSTATEGENERATOR"]'),
-    viewStateEncrypted: val('input[name="__VIEWSTATEENCRYPTED"]'),
-    tabState: val('input[name="tabTAB_ClientState"]'),
-  };
+  const fields = {};
+  for (const input of doc.querySelectorAll('form input[type="hidden"][name]')) {
+    fields[input.name] = input.value || "";
+  }
+  return fields;
 }
 
-export function parseGradesHtml(htmlText) {
+function parseBasePage(htmlText) {
   const doc = new DOMParser().parseFromString(htmlText, "text/html");
   const semesters = parseSemesters(doc);
   const selectedSemester =
     semesters.find((s) => s.selected)?.value || semesters[0]?.value || "";
   const formState = parseFormState(doc);
+  return { doc, semesters, selectedSemester, formState };
+}
 
+function findLabeledValue(doc, labels) {
+  const wanted = new Set(labels.map((label) => label.toLocaleLowerCase("tr-TR").replace(/[:：]$/, "")));
+  const candidates = Array.from(doc.querySelectorAll("label, th, td, dt, dd, span, strong, b, p, div, li, small"));
+  for (const node of candidates) {
+    const nodeText = cleanText(node.textContent).toLocaleLowerCase("tr-TR").replace(/[:：]$/, "");
+    const inlineLabel = Array.from(wanted).find((label) =>
+      nodeText.startsWith(`${label}:`) || nodeText.startsWith(`${label}：`) || nodeText.startsWith(`${label} `)
+    );
+    if (inlineLabel) {
+      const remainder = cleanText(node.textContent).slice(inlineLabel.length).replace(/^\s*[:：-]?\s*/, "");
+      if (remainder && !wanted.has(remainder.toLocaleLowerCase("tr-TR"))) return remainder;
+    }
+    if (!wanted.has(nodeText)) continue;
+
+    const row = node.closest("tr");
+    if (row) {
+      const cells = Array.from(row.querySelectorAll("th, td"));
+      const index = cells.findIndex((cell) => cell === node || cell.contains(node));
+      const value = cells.slice(index + 1).map((cell) => cleanText(cell.textContent)).find(Boolean);
+      if (value) return value;
+    }
+
+    const next = node.nextElementSibling;
+    if (next && cleanText(next.textContent)) return cleanText(next.textContent);
+    if (node.tagName === "LABEL" && node.htmlFor) {
+      const control = doc.getElementById(node.htmlFor);
+      if (control?.value) return cleanText(control.value);
+    }
+  }
+  return "";
+}
+
+function findAgno(doc) {
+  const fromLabel = findLabeledValue(doc, [
+    "AGNO", "GANO", "AGNO (4'lük)", "GANO (4'lük)",
+    "Genel Akademik Not Ortalaması", "Genel Not Ortalaması", "Başarı Not Ortalaması",
+  ]);
+  if (fromLabel) return fromLabel.match(/[0-4](?:[.,]\d{1,3})?/)?.[0] || fromLabel;
+
+  const pageText = cleanText(doc.body?.textContent);
+  const match = pageText.match(/(?:\bAGNO\b|\bGANO\b|Genel Akademik Not Ortalaması|Genel Not Ortalaması|Başarı Not Ortalaması)(?:\s*\([^)]*\))?\s*[:：-]?\s*([0-4](?:[.,]\d{1,3})?)/i);
+  return match?.[1] || "";
+}
+
+export function parseStudentOverviewHtml(htmlText) {
+  const { doc, selectedSemester, semesters } = parseBasePage(htmlText);
+  const nameIds = ["lblOgrenciAdSoyad", "lblOgrAdSoyad", "lblOgrAd", "lblAdSoyad", "studentName"];
+  let name = "";
+  for (const id of nameIds) {
+    name = cleanText(doc.getElementById(id)?.textContent);
+    if (name) break;
+  }
+  if (!name) name = findLabeledValue(doc, ["Öğrenci Adı Soyadı", "Ad Soyad", "Adı Soyadı"]);
+  if (!name) {
+    const greeting = cleanText(doc.body?.textContent).match(/(?:Hoş\s*geldiniz|Hoş\s*geldin|Sayın)\s*[:,]?\s*([^.!|]{3,60})/i);
+    if (greeting) name = cleanText(greeting[1]);
+  }
+
+  const photo = Array.from(doc.querySelectorAll("img"))
+    .map((image) => ({
+      image,
+      score: (/photo|profil|profile|avatar/i.test(`${image.id} ${image.className}`) ? 2 : 0)
+        + (/student|ogrenci|öğrenci|user/i.test(`${image.id} ${image.alt} ${image.className}`) ? 3 : 0),
+    }))
+    .filter(({ image, score }) => score && image.getAttribute("src")
+      && !/logo|captcha/i.test(`${image.id} ${image.alt} ${image.getAttribute("src")}`))
+    .sort((a, b) => b.score - a.score)[0]?.image;
+  const studentNumberIds = ["lblOgrenciNo", "lblOgrNo", "lblOgrenciNumarasi", "studentNumber"];
+  let studentNumber = "";
+  for (const id of studentNumberIds) {
+    studentNumber = cleanText(doc.getElementById(id)?.textContent);
+    if (studentNumber) break;
+  }
+  if (!studentNumber) studentNumber = findLabeledValue(doc, ["Öğrenci No", "Öğrenci Numarası", "Öğrenci Numarası"]);
+  if (!studentNumber) {
+    studentNumber = cleanText(doc.body?.textContent).match(/Öğrenci\s*(?:No|Numarası)\s*[:：#-]?\s*(\d{5,12})/i)?.[1] || "";
+  }
+  const numberBeforeName = name.match(/^\s*(\d{5,12})\s*[-–—|]\s*(.+)$/);
+  const numberAfterName = name.match(/^(.+?)\s*[-–—|]\s*(\d{5,12})\s*$/);
+  if (numberBeforeName) {
+    studentNumber ||= numberBeforeName[1];
+    name = cleanText(numberBeforeName[2]);
+  } else if (numberAfterName) {
+    studentNumber ||= numberAfterName[2];
+    name = cleanText(numberAfterName[1]);
+  }
+  name = cleanText(name).replace(/^(?:Hoş\s*geldiniz?|Sayın)\s*[:,]?\s*/i, "");
+  const registrationText = findLabeledValue(doc, ["Kayıt Tarihi", "İlk Kayıt Tarihi", "Üniversiteye Kayıt Tarihi"]);
+  const registrationDate = registrationText.match(/\b(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/)?.[0] || "";
+  const selectedOption = semesters.find((semester) => semester.value === selectedSemester);
+
+  return {
+    name,
+    photoSrc: photo?.getAttribute("src") || "",
+    studentNumber,
+    agno: findAgno(doc),
+    registrationDate,
+    activeTerm: selectedOption?.label || findLabeledValue(doc, ["Aktif Dönem", "Dönem"]),
+    learningInfo: findLabeledValue(doc, ["Öğrenim Bilgisi", "Öğrenim Türü", "Program", "Bölüm"]),
+  };
+}
+
+export function parseGradesHtml(htmlText) {
+  const { doc, semesters, selectedSemester, formState } = parseBasePage(htmlText);
   const table = doc.querySelector("#grd_not_listesi");
+
   if (!table) {
     return {
-      hasTable: false,
+      hasData: false,
       semesters,
       selectedSemester,
       formState,
@@ -79,10 +204,240 @@ export function parseGradesHtml(htmlText) {
   }
 
   return {
-    hasTable: true,
+    hasData: true,
     semesters,
     selectedSemester,
     formState,
     courses,
+  };
+}
+
+export function parseEnrolledCoursesHtml(htmlText) {
+  const { doc, semesters, selectedSemester, formState } = parseBasePage(htmlText);
+  const container = doc.querySelector("#coursesContainer");
+
+  if (!container) {
+    return {
+      hasData: false,
+      semesters,
+      selectedSemester,
+      formState,
+      summary: { totalCourses: 0, totalCredits: 0, totalAkts: 0, gradedCourses: 0 },
+      courses: [],
+    };
+  }
+
+  const courses = [];
+  let totalCredits = 0;
+  let totalAkts = 0;
+  let gradedCourses = 0;
+
+  for (const card of container.querySelectorAll(".course-card-item")) {
+    const details = {};
+    for (const item of card.querySelectorAll(".course-details .detail-item")) {
+      const label = cleanText(item.querySelector(".detail-label")?.textContent)
+        .replace(":", "")
+        .toLowerCase();
+      const value = cleanText(item.querySelector(".detail-value")?.textContent);
+      if (label) details[label] = value;
+    }
+
+    const creditNum = parseInt(details["kredi"], 10) || 0;
+    const aktsNum = parseInt(details["akts"], 10) || 0;
+    const grade = cleanText(card.querySelector(".grade-badge")?.textContent) || "--";
+
+    totalCredits += creditNum;
+    totalAkts += aktsNum;
+    if (grade && grade !== "--") {
+      gradedCourses += 1;
+    }
+
+    courses.push({
+      code: cleanText(card.querySelector(".course-code")?.textContent),
+      name: cleanText(card.querySelector(".course-name")?.textContent),
+      branch: details["şube"] || "",
+      credit: details["kredi"] || "--",
+      akts: details["akts"] || "--",
+      tu: details["t+u"] || "--",
+      instructor: cleanText(card.querySelector(".instructor-name")?.textContent),
+      program: cleanText(card.querySelector(".program-name")?.textContent),
+      grade,
+    });
+  }
+
+  return {
+    hasData: true,
+    semesters,
+    selectedSemester,
+    formState,
+    summary: {
+      totalCourses: courses.length,
+      totalCredits,
+      totalAkts,
+      gradedCourses,
+    },
+    courses,
+  };
+}
+
+function parseTable(table) {
+  const rows = Array.from(table.querySelectorAll(":scope > tbody > tr, :scope > tr"));
+  const knownHeaders = [
+    "takvim adı", "ders kodu", "sınav adı", "toplam devamsızlık saati", "saat",
+    "staj durumu", "başlangıç tarihi", "bitiş tarihi",
+  ];
+  const headerRow = rows.find((row) => row.querySelector("th")) || rows.find((row) => {
+    const firstRowText = cleanText(row.textContent).toLocaleLowerCase("tr-TR");
+    return knownHeaders.some((header) => firstRowText.includes(header));
+  });
+  const headers = headerRow
+    ? Array.from(headerRow.querySelectorAll("th, td"), (cell) => cleanText(cell.textContent))
+    : [];
+  const dataRows = rows
+    .filter((row) => row !== headerRow && row.querySelectorAll("td").length)
+    .map((row) => Array.from(row.querySelectorAll(":scope > td"), (cell) => cleanText(cell.textContent)))
+    .filter((cells) => cells.some(Boolean));
+  return { headers, rows: dataRows };
+}
+
+function titleCaseTurkish(value) {
+  return cleanText(value)
+    .toLocaleLowerCase("tr-TR")
+    .replace(/(^|[\s'-])([a-zçğıöşü])/gu, (_, boundary, letter) => boundary + letter.toLocaleUpperCase("tr-TR"));
+}
+
+function formatInstructor(value) {
+  return titleCaseTurkish(cleanText(value).replace(/\s*\.\s*/g, ". "));
+}
+
+function parseCourseCode(value) {
+  const match = cleanText(value).match(/^(.*?)\s*\(([^)]+)\)$/);
+  return match ? { code: match[1].trim(), branch: match[2].trim() } : { code: cleanText(value), branch: "" };
+}
+
+function formatRoom(value) {
+  const match = cleanText(value).match(/^(.*?)\((.*?)\)(?:\[(.*?)\])?$/);
+  if (!match) return cleanText(value);
+  const room = cleanText(match[1]);
+  const building = titleCaseTurkish(match[2]);
+  const parts = [room, building].filter((part, index, all) => part && all.findIndex((item) => item.toLocaleLowerCase("tr-TR") === part.toLocaleLowerCase("tr-TR")) === index);
+  return parts.join(" · ");
+}
+
+function parseTimeRange(value) {
+  const match = cleanText(value).match(/^(\d{1,2}:\d{2})\s*[-–—]\s*(\d{1,2}:\d{2})$/);
+  return match ? { startTime: match[1], endTime: match[2] } : { startTime: cleanText(value), endTime: "" };
+}
+
+function parseWeeklySchedule(table) {
+  const headers = Array.from(table.querySelectorAll("thead th"), (cell) => cleanText(cell.textContent));
+  const days = headers.slice(1).map((name) => ({ name, lessons: [] }));
+  for (const row of table.querySelectorAll("tbody tr")) {
+    const cells = Array.from(row.querySelectorAll(":scope > td"));
+    const time = cleanText(cells[0]?.textContent);
+    if (!time) continue;
+    const timeRange = parseTimeRange(time);
+    for (let index = 0; index < days.length; index += 1) {
+      const cell = cells[index + 1];
+      if (!cell) continue;
+      const cards = Array.from(cell.querySelectorAll(".course-info"));
+      if (cards.length) {
+        for (const card of cards) {
+          const parsedCode = parseCourseCode(card.querySelector(".course-code")?.textContent);
+          days[index].lessons.push({
+            ...timeRange,
+            code: parsedCode.code,
+            branch: parsedCode.branch,
+            name: cleanText(card.querySelector(".course-name")?.textContent),
+            room: formatRoom(card.querySelector(".course-room")?.textContent),
+            instructor: formatInstructor(card.querySelector(".course-instructor")?.textContent),
+          });
+        }
+      } else {
+        const fallback = cleanText(cell.textContent);
+        if (fallback) days[index].lessons.push({ ...timeRange, code: "", branch: "", name: fallback, room: "", instructor: "" });
+      }
+    }
+  }
+  return days;
+}
+
+export function parsePortalPage(htmlText, kind) {
+  const { doc, semesters, selectedSemester, formState } = parseBasePage(htmlText);
+  let tables = [];
+  let profile = [];
+  let scheduleDays = [];
+
+  if (kind === "advisor") {
+    for (const [label, id] of [
+      ["Ad Soyad", "lblAdSoyad"], ["Fakülte", "lblFakAd"], ["Bölüm", "lblBolum"],
+      ["Program", "lblProgram"], ["Telefon", "lblTel"], ["E-posta", "lblEposta"],
+    ]) {
+      const value = cleanText(doc.getElementById(id)?.textContent);
+      if (value) profile.push({ label, value });
+    }
+  } else if (kind === "schedule") {
+    const table = doc.querySelector(".pivot-grid");
+    if (table) scheduleDays = parseWeeklySchedule(table);
+  } else if (kind === "departmentSchedule") {
+    const weekdays = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+    tables = Array.from(doc.querySelectorAll('table[id^="grd"]'))
+      .filter((table) => /^grd[0-6]$/.test(table.id))
+      .map((table) => ({ title: weekdays[Number(table.id.slice(3))], ...parseTable(table) }))
+      .filter((table) => table.rows.length);
+  } else if (kind === "internship") {
+    tables = Array.from(doc.querySelectorAll("table"))
+      .map((table) => ({ title: "", ...parseTable(table) }))
+      .filter((table) => table.rows.length);
+  } else {
+    tables = Array.from(doc.querySelectorAll("table[id]"))
+      .map((table) => ({ title: "", ...parseTable(table) }))
+      .filter((table) => table.rows.length);
+  }
+
+  if (kind === "attendance") {
+    // "teorik:0 uygulama:0" gibi hücreleri "Teorik: 0 | Uygulama: 0" biçimine çevirir.
+    tables = tables.map((table) => ({
+      ...table,
+      rows: table.rows.map((row) => row.map(formatLabelPairs)),
+    }));
+    tables = tables.map((table) => {
+      const lastColumn = table.headers.length - 1;
+      const isEmptyTrailingColumn = lastColumn >= 0 && (
+        !table.headers[lastColumn] || table.rows.every((row) => !row[lastColumn])
+      );
+      if (!isEmptyTrailingColumn) return table;
+      return {
+        ...table,
+        headers: table.headers.slice(0, -1),
+        rows: table.rows.map((row) => row.slice(0, -1)),
+      };
+    });
+  }
+
+  const selectOptions = Array.from(doc.querySelectorAll("select"))
+    .filter((select) => select.id !== "grdGenel_cmb_PageSelector" && select.id !== "cmbDonemler")
+    .map((select) => ({
+      name: select.name || select.id,
+      label: ({ cmbProgram: "Program", cmbSinif: "Sınıf", cmbSinavTipi: "Sınav Tipi" })[select.id]
+        || cleanText(doc.querySelector(`label[for="${CSS.escape(select.id)}"]`)?.textContent)
+        || select.id,
+      options: Array.from(select.options, (option) => ({
+        value: option.value,
+        label: cleanText(option.textContent).replace(/^(\d+)\.\s*(?=\S)/, "$1. "),
+        selected: option.selected,
+      })),
+    }));
+
+  return {
+    hasData: kind === "internship" || tables.length > 0 || profile.length > 0 || scheduleDays.some((day) => day.lessons.length > 0),
+    formState,
+    semesters,
+    selectedSemester,
+    tables,
+    profile,
+    scheduleDays,
+    selectOptions,
+    count: scheduleDays.reduce((total, day) => total + day.lessons.length, 0) || tables.reduce((total, table) => total + table.rows.length, 0),
   };
 }
