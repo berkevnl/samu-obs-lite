@@ -398,6 +398,86 @@ export function parseSiteHomeHtml(htmlText) {
   };
 }
 
+// Duyuru sayfasının içerik alanını (metin, liste, tablo, bağlantılar) düz veri olarak çıkarır.
+// Sonuç DOM'a metin olarak basılır; sayfanın HTML'i doğrudan eklenmez.
+const ANNOUNCEMENT_BLOCK_TAGS = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE"]);
+const ANNOUNCEMENT_CONTAINER_TAGS = new Set(["DIV", "SECTION", "ARTICLE", "HEADER", "FOOTER", "FIGURE", "CENTER"]);
+const ANNOUNCEMENT_SKIP_CLASSES = ["breadcrumb", "news-title"];
+
+function readAnnouncementTable(table) {
+  const rows = Array.from(table.querySelectorAll("tr"), (tr) => ({
+    isHeader: Boolean(tr.querySelector("th")),
+    cells: Array.from(tr.children)
+      .filter((cell) => cell.tagName === "TD" || cell.tagName === "TH")
+      .map((cell) => cleanText(cell.textContent)),
+  })).filter((row) => row.cells.some(Boolean));
+  const hasHeader = rows.length > 0 && rows[0].isHeader;
+  return {
+    type: "table",
+    headers: hasHeader ? rows[0].cells : [],
+    rows: (hasHeader ? rows.slice(1) : rows).map((row) => row.cells),
+  };
+}
+
+function collectAnnouncementBlocks(node, blocks) {
+  let inline = "";
+  const flushInline = () => {
+    const text = cleanText(inline);
+    if (text) blocks.push({ type: "text", text, heading: false });
+    inline = "";
+  };
+
+  for (const child of node.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      inline += child.textContent;
+      continue;
+    }
+    if (child.nodeType !== Node.ELEMENT_NODE) continue;
+    const tag = child.tagName;
+    if (tag === "SCRIPT" || tag === "STYLE") continue;
+    if (ANNOUNCEMENT_SKIP_CLASSES.some((name) => child.classList.contains(name))) continue;
+
+    if (tag === "TABLE") {
+      flushInline();
+      blocks.push(readAnnouncementTable(child));
+    } else if (tag === "UL" || tag === "OL") {
+      flushInline();
+      const items = Array.from(child.children, (item) => cleanText(item.textContent)).filter(Boolean);
+      if (items.length) blocks.push({ type: "list", items });
+    } else if (ANNOUNCEMENT_BLOCK_TAGS.has(tag)) {
+      flushInline();
+      const text = cleanText(child.textContent);
+      if (text) blocks.push({ type: "text", text, heading: tag.startsWith("H") });
+    } else if (ANNOUNCEMENT_CONTAINER_TAGS.has(tag)) {
+      flushInline();
+      collectAnnouncementBlocks(child, blocks);
+    } else {
+      inline += child.textContent;
+    }
+  }
+  flushInline();
+}
+
+export function parseSiteAnnouncementHtml(htmlText) {
+  const doc = new DOMParser().parseFromString(htmlText, "text/html");
+  const root = doc.querySelector(".duyuru-section .section") || doc.querySelector(".duyuru-section");
+  if (!root) return { blocks: [], links: [] };
+
+  const blocks = [];
+  collectAnnouncementBlocks(root, blocks);
+
+  const links = [];
+  const seen = new Set();
+  for (const anchor of root.querySelectorAll("a[href]")) {
+    if (anchor.closest(ANNOUNCEMENT_SKIP_CLASSES.map((name) => `.${name}`).join(", "))) continue;
+    const url = toSiteUrl(anchor.getAttribute("href"));
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    links.push({ label: cleanText(anchor.textContent) || url, url });
+  }
+  return { blocks, links: links.slice(0, 10) };
+}
+
 export function parsePortalPage(htmlText, kind) {
   const { doc, semesters, selectedSemester, formState } = parseBasePage(htmlText);
   let tables = [];

@@ -4,9 +4,12 @@
 // Observability kapalıdır (wrangler.toml).
 const TARGET_ORIGIN = "https://obs.samsun.edu.tr";
 const MAX_REDIRECTS = 5;
-// Haber ve duyurular için yalnızca üniversite ana sayfası okunur.
+// Haber ve duyurular için üniversite ana sayfası ile duyuru sayfaları okunur.
+// Duyuru sayfaları yalnızca samsun.edu.tr alanındaki https adreslerinden seçilir.
 const SITE_HOME_PATH = "/__site/home";
 const SITE_HOME_URL = "https://samsun.edu.tr/";
+const SITE_ANNOUNCEMENT_PATH = "/__site/announcement";
+const MAX_SITE_REDIRECTS = 3;
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "OPTIONS"]);
 
@@ -71,13 +74,42 @@ function sanitizeReferer(rawReferer) {
   return `${TARGET_ORIGIN}/oibs/std/login.aspx`;
 }
 
-// Sabit bir adres okunur; istemciden gelen çerez, başlık veya parametre iletilmez.
-async function fetchSiteHome(corsHeaders) {
+// Yalnızca üniversitenin https adresleri (samsun.edu.tr ve alt alan adları) kabul edilir.
+function toAllowedSiteUrl(rawUrl) {
+  if (!rawUrl) return null;
+  let target;
   try {
-    const upstream = await fetch(SITE_HOME_URL, {
-      headers: { Accept: "text/html", "Accept-Language": "tr-TR,tr;q=0.9" },
-      redirect: "manual",
-    });
+    target = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  const trusted = target.hostname === "samsun.edu.tr" || target.hostname.endsWith(".samsun.edu.tr");
+  // OBS'nin kendisi bu yoldan okunmaz; kendi Worker yolu vardır.
+  if (target.hostname === "obs.samsun.edu.tr") return null;
+  if (target.protocol !== "https:" || !trusted || target.username || target.password) return null;
+  return target.toString();
+}
+
+// İstemciden gelen çerez, başlık veya parametre iletilmez; yalnızca herkese açık sayfa okunur.
+async function fetchSitePage(siteUrl, corsHeaders) {
+  try {
+    // Duyuru adresleri çoğunlukla alt alan adına yönlenir (ör. sks.samsun.edu.tr).
+    // Her yönlendirme aynı kurala göre yeniden doğrulanır.
+    let currentUrl = siteUrl;
+    let upstream = null;
+    for (let hop = 0; hop <= MAX_SITE_REDIRECTS; hop += 1) {
+      upstream = await fetch(currentUrl, {
+        headers: { Accept: "text/html", "Accept-Language": "tr-TR,tr;q=0.9" },
+        redirect: "manual",
+      });
+      const location = upstream.headers.get("Location");
+      if (upstream.status < 300 || upstream.status >= 400 || !location) break;
+      const next = toAllowedSiteUrl(new URL(location, currentUrl).toString());
+      if (!next) {
+        return new Response("Blocked external redirect", { status: 502, headers: corsHeaders });
+      }
+      currentUrl = next;
+    }
     if (upstream.status !== 200) {
       return new Response("Site unavailable", { status: 502, headers: corsHeaders });
     }
@@ -125,7 +157,18 @@ export default {
       if (request.method !== "GET") {
         return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
       }
-      return fetchSiteHome(corsHeaders);
+      return fetchSitePage(SITE_HOME_URL, corsHeaders);
+    }
+
+    if (reqUrl.pathname === SITE_ANNOUNCEMENT_PATH) {
+      if (request.method !== "GET") {
+        return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
+      }
+      const siteUrl = toAllowedSiteUrl(reqUrl.searchParams.get("url"));
+      if (!siteUrl) {
+        return new Response("Forbidden target", { status: 403, headers: corsHeaders });
+      }
+      return fetchSitePage(siteUrl, corsHeaders);
     }
 
     let currentUrl = new URL(reqUrl.pathname + reqUrl.search, TARGET_ORIGIN);

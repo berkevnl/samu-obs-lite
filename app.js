@@ -1,4 +1,4 @@
-import { parseEnrolledCoursesHtml, parseGradesHtml, parsePortalPage, parseSiteHomeHtml, parseStudentOverviewHtml } from "./parser.js";
+import { parseEnrolledCoursesHtml, parseGradesHtml, parsePortalPage, parseSiteAnnouncementHtml, parseSiteHomeHtml, parseStudentOverviewHtml } from "./parser.js";
 import { getPref, setPref } from "./prefs.js";
 import { applyStaticTranslations, getLang, setLang, t } from "./i18n.js";
 
@@ -8,6 +8,7 @@ const LOGIN_PATH = "/oibs/std/login.aspx";
 const INDEX_PATH = "/oibs/std/index.aspx";
 const CAPTCHA_PATH = "/oibs/captcha/CaptchaImg.aspx";
 const SITE_HOME_PATH = "/__site/home";
+const SITE_ANNOUNCEMENT_PATH = "/__site/announcement";
 const SITE_ITEM_LIMIT = 5;
 const TRANSCRIPT_LABEL = "Transkript"; // OBS menüsündeki bağlantı adı
 
@@ -75,6 +76,7 @@ let overviewLoading = false;
 let currentView = null; // { category, parsed } — dil değişince yeniden çizmek için
 let siteFeed = { status: "loading", news: [], announcements: [] };
 let siteFeedRequest = 0; // Çıkıştan sonra gelen eski yanıtlar yok sayılır.
+let siteFeedPending = null; // Sınav takvimi, duyurular yüklenene kadar bu isteği bekler.
 
 function getStoredCookies() {
   return sessionStorage.getItem(STORAGE_KEYS.cookies) || "";
@@ -290,7 +292,12 @@ function renderSiteFeed() {
 }
 
 // Her girişte üniversite sitesinden yeniden çekilir. OBS çerezleri bu isteğe eklenmez.
-async function loadSiteFeed() {
+function loadSiteFeed() {
+  siteFeedPending = fetchSiteFeed();
+  return siteFeedPending;
+}
+
+async function fetchSiteFeed() {
   const requestId = ++siteFeedRequest;
   siteFeed = { status: "loading", news: [], announcements: [] };
   renderSiteFeed();
@@ -879,6 +886,143 @@ function renderEnrolledContent(parsed) {
   els.moduleContent.appendChild(list);
 }
 
+// Sınav takvimi OBS'den değil, samsun.edu.tr duyurularından okunur. Son duyurular arasında
+// sınav takvimiyle ilgili bir duyuru varsa, o duyurunun sayfa içeriği gösterilir.
+function isExamScheduleTitle(title) {
+  const text = title.toLocaleLowerCase("tr-TR");
+  return text.includes("sınav") && (text.includes("takvim") || text.includes("program"));
+}
+
+async function loadExamSchedule() {
+  if (siteFeed.status === "loading") await siteFeedPending;
+  if (siteFeed.status === "error") return { hasData: true, state: "unavailable" };
+
+  const announcement = siteFeed.announcements
+    .slice(0, SITE_ITEM_LIMIT)
+    .find((item) => isExamScheduleTitle(item.title));
+  if (!announcement) return { hasData: true, state: "none" };
+
+  const response = await fetch(`${WORKER_BASE_URL}${SITE_ANNOUNCEMENT_PATH}?url=${encodeURIComponent(announcement.url)}`, { cache: "no-store" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return {
+    hasData: true,
+    state: "found",
+    announcement,
+    body: parseSiteAnnouncementHtml(await response.text()),
+  };
+}
+
+function createAnnouncementBlock(block) {
+  if (block.type === "table") {
+    const scroll = document.createElement("div");
+    scroll.className = "overflow-x-auto rounded-xl ring-1 ring-slate-200";
+    const table = document.createElement("table");
+    table.className = "min-w-full text-left text-sm";
+    if (block.headers.length) {
+      const thead = document.createElement("thead");
+      thead.className = "bg-slate-50 text-xs font-semibold text-slate-600";
+      const headRow = document.createElement("tr");
+      for (const header of block.headers) {
+        const th = document.createElement("th");
+        th.className = "whitespace-nowrap px-4 py-2.5";
+        th.textContent = header;
+        headRow.appendChild(th);
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+    }
+    const tbody = document.createElement("tbody");
+    tbody.className = "divide-y divide-slate-100 text-slate-700";
+    for (const cells of block.rows) {
+      const tr = document.createElement("tr");
+      for (const cell of cells) {
+        const td = document.createElement("td");
+        td.className = "px-4 py-2.5 align-top";
+        td.textContent = cell;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    scroll.appendChild(table);
+    return scroll;
+  }
+  if (block.type === "list") {
+    const list = document.createElement("ul");
+    list.className = "list-disc space-y-1 pl-5 text-sm text-slate-700";
+    for (const item of block.items) {
+      const li = document.createElement("li");
+      li.textContent = item;
+      list.appendChild(li);
+    }
+    return list;
+  }
+  const paragraph = document.createElement(block.heading ? "h3" : "p");
+  paragraph.className = block.heading ? "text-base font-semibold text-slate-900" : "text-sm leading-relaxed text-slate-700";
+  paragraph.textContent = block.text;
+  return paragraph;
+}
+
+function renderExamContent(parsed) {
+  if (parsed.state === "unavailable") {
+    els.moduleContent.appendChild(createEmptyBox(t("Duyurular alınamadığı için sınav takvimi kontrol edilemedi.")));
+    return;
+  }
+  if (parsed.state === "none") {
+    els.moduleContent.appendChild(createEmptyBox(t("Yaklaşan sınav yok veya henüz sınav takvimi duyurulmadı.")));
+    return;
+  }
+
+  const { announcement, body } = parsed;
+  const card = document.createElement("section");
+  card.className = "overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200";
+
+  const header = document.createElement("header");
+  header.className = "flex items-start gap-4 border-b border-slate-100 p-5";
+  const titleWrap = document.createElement("div");
+  titleWrap.className = "min-w-0 flex-1";
+  const title = document.createElement("h3");
+  title.className = "text-base font-semibold leading-snug text-slate-900";
+  title.textContent = announcement.title;
+  const open = document.createElement("a");
+  open.href = announcement.url;
+  open.target = "_blank";
+  open.rel = "noopener noreferrer";
+  open.className = "mt-1 inline-block text-sm font-semibold text-blue-700 hover:underline";
+  open.textContent = t("Duyuruyu samsun.edu.tr'de aç");
+  titleWrap.append(title, open);
+  header.append(createDateBadge(announcement), titleWrap);
+
+  const content = document.createElement("div");
+  content.className = "space-y-4 p-5";
+  if (body.blocks.length) {
+    content.append(...body.blocks.map(createAnnouncementBlock));
+  } else {
+    const empty = document.createElement("p");
+    empty.className = "text-sm text-slate-500";
+    empty.textContent = t("Duyuru metninde gösterilecek içerik bulunamadı.");
+    content.appendChild(empty);
+  }
+  if (body.links.length) {
+    const links = document.createElement("ul");
+    links.className = "flex flex-col gap-1 border-t border-slate-100 pt-4";
+    for (const link of body.links) {
+      const item = document.createElement("li");
+      const anchor = document.createElement("a");
+      anchor.href = link.url;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      anchor.className = "break-all text-sm font-medium text-blue-700 hover:underline";
+      anchor.textContent = link.label;
+      item.appendChild(anchor);
+      links.appendChild(item);
+    }
+    content.appendChild(links);
+  }
+  card.append(header, content);
+  els.moduleContent.appendChild(card);
+}
+
 function renderPortalContent(parsed) {
   const count = parsed.profile.length || parsed.count;
   els.moduleCount.textContent = parsed.profile.length ? t("{n} bilgi", { n: count }) : t("{n} kayıt", { n: count });
@@ -1110,9 +1254,8 @@ const CATEGORIES = {
   },
   exams: {
     title: "Sınav Takvimi",
-    path: "/oibs/std/sinav_takvimi.aspx",
-    parse: (html) => parsePortalPage(html, "exams"),
-    render: renderPortalContent,
+    load: loadExamSchedule,
+    render: renderExamContent,
     hideCount: true,
   },
   schedule: {
