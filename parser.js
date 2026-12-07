@@ -171,6 +171,29 @@ export function parseStudentOverviewHtml(htmlText) {
   };
 }
 
+// Ana sayfadaki "Fakülte/BÖLÜM" etiketinden fakülte kısmını alır (kısaltılmış olabilir).
+export function parseStudentFaculty(htmlText) {
+  const doc = new DOMParser().parseFromString(htmlText, "text/html");
+  return cleanText(doc.getElementById("lblOgrenciFakulte")?.textContent.split("/")[0]);
+}
+
+// Genel Bilgiler sayfasındaki "Kayıt Tarihi / Sınıf" alanından sınıfı alır.
+export function parseStudentClassYear(htmlText) {
+  const doc = new DOMParser().parseFromString(htmlText, "text/html");
+  const field = doc.getElementById("txtOgrenciSinif");
+  const text = cleanText(field?.getAttribute("value") || field?.textContent);
+  return text.match(/\/\s*([1-9])\s*$/)?.[1] || "";
+}
+
+// "Bil. Ve Bil. F." gibi kısaltmayı, yalnızca her kelimesi uyuşuyorsa tam adla değiştirir.
+export function expandFacultyName(shortName, fullName) {
+  const words = (value) => cleanText(value).toLocaleLowerCase("tr-TR").split(/[\s.]+/).filter(Boolean);
+  const short = words(shortName);
+  const full = words(fullName);
+  const matches = short.length === full.length && short.every((part, index) => full[index].startsWith(part));
+  return matches && short.length ? cleanText(fullName) : cleanText(shortName);
+}
+
 export function parseGradesHtml(htmlText) {
   const { doc, semesters, selectedSemester, formState } = parseBasePage(htmlText);
   const table = doc.querySelector("#grd_not_listesi");
@@ -362,6 +385,28 @@ function parseWeeklySchedule(table) {
   return days;
 }
 
+// Bölüm programı her gün için ayrı tablo verir (grd0 = Pazartesi). Sütunlar:
+// Saat, Ders Kodu, Ders Adı, Derslik, Öğretim Elemanı. Çıktı haftalık programla aynı yapıdadır.
+function parseDepartmentSchedule(doc) {
+  const weekdays = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+  const days = weekdays.map((name, index) => {
+    const table = doc.getElementById(`grd${index}`);
+    const rows = table ? parseTable(table).rows : [];
+    const lessons = rows
+      .filter((cells) => cells.length >= 5)
+      .map(([time, code, name, room, instructor]) => ({
+        ...parseTimeRange(time),
+        ...parseCourseCode(code),
+        name,
+        room: formatRoom(room),
+        instructor: formatInstructor(instructor),
+      }));
+    return { name, lessons };
+  });
+  // Hafta sonu yalnızca ders varsa gösterilir.
+  return days.filter((day, index) => index < 5 || day.lessons.length);
+}
+
 // Yalnızca üniversitenin kendi alan adındaki https adresleri kabul edilir.
 function toSiteUrl(value) {
   if (!value) return "";
@@ -496,11 +541,7 @@ export function parsePortalPage(htmlText, kind) {
     const table = doc.querySelector(".pivot-grid");
     if (table) scheduleDays = parseWeeklySchedule(table);
   } else if (kind === "departmentSchedule") {
-    const weekdays = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
-    tables = Array.from(doc.querySelectorAll('table[id^="grd"]'))
-      .filter((table) => /^grd[0-6]$/.test(table.id))
-      .map((table) => ({ title: weekdays[Number(table.id.slice(3))], ...parseTable(table) }))
-      .filter((table) => table.rows.length);
+    scheduleDays = parseDepartmentSchedule(doc);
   } else if (kind === "internship") {
     tables = Array.from(doc.querySelectorAll("table"))
       .map((table) => ({ title: "", ...parseTable(table) }))

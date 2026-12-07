@@ -1,4 +1,4 @@
-import { parseEnrolledCoursesHtml, parseGradesHtml, parsePortalPage, parseSiteAnnouncementHtml, parseSiteHomeHtml, parseStudentOverviewHtml } from "./parser.js";
+import { parseEnrolledCoursesHtml, parseGradesHtml, parsePortalPage, parseSiteAnnouncementHtml, parseSiteHomeHtml, parseStudentOverviewHtml, parseStudentFaculty, parseStudentClassYear, expandFacultyName } from "./parser.js";
 import { getPref, setPref } from "./prefs.js";
 import { applyStaticTranslations, getLang, setLang, t } from "./i18n.js";
 
@@ -6,6 +6,7 @@ const WORKER_BASE_URL = "https://samu-obs-lite-proxy.berkevnl.workers.dev";
 const OBS_ORIGIN = "https://obs.samsun.edu.tr";
 const LOGIN_PATH = "/oibs/std/login.aspx";
 const INDEX_PATH = "/oibs/std/index.aspx";
+const GENERAL_INFO_PATH = "/oibs/std/ogr_genel_bilgiler.aspx";
 const CAPTCHA_PATH = "/oibs/captcha/CaptchaImg.aspx";
 const SITE_HOME_PATH = "/__site/home";
 const SITE_ANNOUNCEMENT_PATH = "/__site/announcement";
@@ -38,6 +39,8 @@ const els = {
   overviewRegistration: document.getElementById("overview-registration"),
   overviewTerm: document.getElementById("overview-term"),
   overviewLearning: document.getElementById("overview-learning"),
+  overviewFaculty: document.getElementById("overview-faculty"),
+  overviewClass: document.getElementById("overview-class"),
   loginForm: document.getElementById("login-form"),
   loginError: document.getElementById("login-error"),
   loginSubmitBtn: document.getElementById("login-submit-btn"),
@@ -117,6 +120,12 @@ function renderOverview() {
   for (const [element, key] of fields) {
     element.textContent = dashboardOverview[key] || t(overviewLoading ? "Yükleniyor…" : "OBS verisi yok");
   }
+  els.overviewFaculty.textContent = dashboardOverview.faculty || "";
+  els.overviewFaculty.classList.toggle("hidden", !dashboardOverview.faculty);
+  const { classYear } = dashboardOverview;
+  els.overviewClass.textContent = classYear
+    ? t("{n}. sınıf", { n: classYear })
+    : t(overviewLoading ? "Yükleniyor…" : "OBS verisi yok");
 }
 
 async function setProfilePhoto(src) {
@@ -158,9 +167,34 @@ function updateDashboardOverview(html) {
   return overview;
 }
 
+// Fakülte ve sınıf bilgisi. Bulunamayan alan boş bırakılır.
+async function loadStudentPlacement(homeHtml) {
+  const fetchPage = async (path) => (await obsFetch(path, { method: "GET", refererPath: INDEX_PATH })).response.text();
+  const readClassYear = async () => {
+    const direct = parseStudentClassYear(await fetchPage(GENERAL_INFO_PATH));
+    if (direct) return direct;
+    // Bazı OBS sayfaları yalnızca menü bağlantısından açılır.
+    const { link } = await findMenuLink("Genel Bilgiler");
+    return link ? parseStudentClassYear(await fetchPage(link.path)) : "";
+  };
+  const readFaculty = async () => {
+    const shortName = parseStudentFaculty(homeHtml);
+    if (!shortName) return "";
+    // Tam ad danışman sayfasından okunur; kısaltmayla uyuşmazsa kısaltma gösterilir.
+    const advisor = parsePortalPage(await fetchPage(CATEGORIES.advisor.path), "advisor");
+    return expandFacultyName(shortName, advisor.profile.find((field) => field.label === "Fakülte")?.value);
+  };
+  const [classYear, faculty] = await Promise.allSettled([readClassYear(), readFaculty()]);
+  return {
+    classYear: classYear.value || "",
+    faculty: faculty.value || parseStudentFaculty(homeHtml),
+  };
+}
+
 async function loadDashboardOverview(homeHtml = dashboardHomeHtml) {
   overviewLoading = true;
   renderOverview();
+  const placementPending = loadStudentPlacement(homeHtml);
   const matchesStudentOverview = ({ label, path }) =>
     /agno|gano|transkript|öğrenci[_\s-]?bilgi|ogrenci[_\s-]?bilgi|kişisel bilgi|öğrenim bilgi|akademik bilgi|özlük|profil/.test(`${label} ${path}`.toLocaleLowerCase("tr-TR"));
   const isKnownCategory = ({ path }) => Object.values(CATEGORIES).some((category) => category.path === path);
@@ -201,8 +235,10 @@ async function loadDashboardOverview(homeHtml = dashboardHomeHtml) {
   ];
   const extraValue = (key) => extraOverviews.map((overview) => overview[key]).find(Boolean) || "";
 
+  const placement = await placementPending;
   dashboardOverview = {
     ...dashboardOverview,
+    ...placement,
     agno: gradeOverview.agno || enrolledOverview.agno || extraValue("agno") || dashboardOverview.agno,
     registrationDate: gradeOverview.registrationDate || enrolledOverview.registrationDate || extraValue("registrationDate") || dashboardOverview.registrationDate,
     activeTerm: (gradePage?.semesters.find((semester) => semester.value === gradePage.selectedSemester)?.label)
@@ -221,16 +257,17 @@ function createSiteItem(item, leading, meta) {
   link.href = item.url;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
-  link.className = "hub-item flex min-h-20 items-center gap-3 p-3 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700";
+  link.className = "hub-item flex items-center gap-2.5 px-2.5 py-2 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-700";
   const text = document.createElement("span");
   text.className = "min-w-0 flex-1";
   const title = document.createElement("span");
-  title.className = "site-title text-sm font-semibold leading-snug text-slate-900";
+  title.className = "site-title text-[13px] font-semibold leading-snug text-slate-900";
+  title.title = item.title;
   title.textContent = item.title;
   text.appendChild(title);
   if (meta) {
     const detail = document.createElement("span");
-    detail.className = "mt-1 block text-xs text-slate-500";
+    detail.className = "block text-[11px] text-slate-500";
     detail.textContent = meta;
     text.appendChild(detail);
   }
@@ -241,7 +278,7 @@ function createSiteItem(item, leading, meta) {
 
 function createNewsThumb(item) {
   const frame = document.createElement("span");
-  frame.className = "h-14 w-20 shrink-0 overflow-hidden rounded-lg bg-slate-100";
+  frame.className = "h-10 w-12 shrink-0 overflow-hidden rounded-md bg-slate-100";
   if (item.image) {
     const image = document.createElement("img");
     image.src = item.image;
@@ -257,12 +294,12 @@ function createNewsThumb(item) {
 
 function createDateBadge(item) {
   const badge = document.createElement("span");
-  badge.className = "tile tile-violet flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg";
+  badge.className = "tile tile-violet flex h-10 w-12 shrink-0 flex-col items-center justify-center rounded-md";
   const day = document.createElement("span");
-  day.className = "text-lg font-bold leading-none";
+  day.className = "text-sm font-bold leading-none";
   day.textContent = item.day;
   const month = document.createElement("span");
-  month.className = "mt-1 text-[11px] leading-none";
+  month.className = "mt-0.5 text-[10px] leading-none";
   month.textContent = item.month;
   badge.append(day, month);
   return badge;
@@ -756,6 +793,21 @@ function createLetterBadge(letter, { small = false } = {}) {
   return badge;
 }
 
+// Not değeri: küçük etiket, altında büyük rakam. Girilmemiş not soluk görünür.
+function createScore(label, value, { quiet = false } = {}) {
+  const score = document.createElement("div");
+  const labelEl = document.createElement("span");
+  labelEl.className = "block text-xs text-slate-500";
+  labelEl.textContent = label;
+  const valueEl = document.createElement("span");
+  const missing = !value || value === "--";
+  const tone = missing ? "font-semibold text-slate-400" : "font-bold text-slate-900";
+  valueEl.className = `block tabular-nums leading-tight ${quiet ? "text-lg" : "text-3xl"} ${tone}`;
+  valueEl.textContent = value || "--";
+  score.append(labelEl, valueEl);
+  return score;
+}
+
 // ---------------------------------------------------------------------------
 // Modül görünümleri
 // ---------------------------------------------------------------------------
@@ -772,60 +824,56 @@ function renderGradesContent(parsed) {
 
   for (const course of parsed.courses) {
     const card = document.createElement("article");
-    card.className = "flex min-w-0 flex-col rounded-xl bg-white p-3 shadow-sm ring-1 ring-slate-200";
+    card.className = "flex min-w-0 flex-col rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200";
 
-    const topRow = document.createElement("div");
-    topRow.className = "flex items-start justify-between gap-3";
+    const header = document.createElement("div");
+    header.className = "flex items-start justify-between gap-3";
 
-    const metaLine = document.createElement("div");
-    metaLine.className = "flex min-w-0 flex-wrap items-center gap-1.5 text-xs";
-
-    const codeBadge = document.createElement("span");
-    codeBadge.className = "rounded-md bg-slate-100 px-2 py-0.5 font-mono font-semibold text-slate-700";
-    codeBadge.textContent = course.code;
-
-    const branchText = document.createElement("span");
-    branchText.className = "text-slate-500";
-    branchText.textContent = `${t("Şube")} ${course.branch}`;
-    metaLine.append(codeBadge, branchText);
-
-    topRow.append(metaLine, createLetterBadge(course.letterGrade, { small: true }));
-
+    const identity = document.createElement("div");
+    identity.className = "min-w-0";
     const courseName = document.createElement("h3");
-    courseName.className = "mt-1 text-sm font-semibold leading-snug text-slate-900";
+    courseName.className = "text-base font-semibold leading-snug text-slate-900";
     courseName.textContent = course.name;
+    const meta = document.createElement("p");
+    meta.className = "mt-0.5 text-xs text-slate-500";
+    meta.textContent = `${course.code}, ${t("Şube")} ${course.branch}`;
+    identity.append(courseName, meta);
 
-    const statusLine = document.createElement("div");
-    statusLine.className = "mt-1.5";
     const statusPill = document.createElement("span");
-    statusPill.className = `inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${getStatusPillClasses(course.resultStatus, course.passStatus)}`;
+    statusPill.className = `shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${getStatusPillClasses(course.resultStatus, course.passStatus)}`;
     statusPill.textContent = course.passStatus && course.passStatus !== "--"
       ? `${course.resultStatus} · ${course.passStatus}`
       : course.resultStatus;
-    statusLine.appendChild(statusPill);
+    header.append(identity, statusPill);
 
-    card.append(topRow, courseName, statusLine);
-
-    // Notlar ve ortalama kartın altında aynı hizada durur.
+    // Notlar kartın altında aynı hizada durur; solda sınavlar, sağda ortalama ve harf notu.
     const scores = document.createElement("div");
-    scores.className = "mt-auto pt-2";
+    scores.className = "mt-auto pt-3";
+    const row = document.createElement("div");
+    row.className = "flex items-end justify-between gap-4 border-t border-slate-100 pt-3";
+
+    const exams = document.createElement("div");
+    exams.className = "flex min-w-0 flex-wrap items-end gap-x-6 gap-y-2";
+    for (const exam of course.exams) {
+      exams.appendChild(createScore(t(exam.label), exam.score));
+    }
     if (course.exams.length === 0) {
       const empty = document.createElement("p");
-      empty.className = "mb-1.5 text-xs text-slate-500";
+      empty.className = "text-xs text-slate-500";
       empty.textContent = t("Henüz sınav notu girilmedi");
-      scores.appendChild(empty);
+      exams.appendChild(empty);
     }
-    const chips = document.createElement("div");
-    chips.className = "flex flex-wrap gap-1.5 border-t border-slate-100 pt-2";
-    for (const exam of course.exams) {
-      chips.appendChild(createChip(t(exam.label), exam.score, { strong: true }));
-    }
-    const average = createChip(t("Ortalama"), course.average || "--", { strong: true });
-    average.classList.add("ml-auto");
-    chips.appendChild(average);
-    scores.appendChild(chips);
 
-    card.appendChild(scores);
+    const result = document.createElement("div");
+    result.className = "flex shrink-0 items-end gap-3";
+    result.append(
+      createScore(t("Ortalama"), course.average || "--", { quiet: true }),
+      createLetterBadge(course.letterGrade, { small: true }),
+    );
+
+    row.append(exams, result);
+    scores.appendChild(row);
+    card.append(header, scores);
     list.appendChild(card);
   }
 
@@ -1277,7 +1325,7 @@ const CATEGORIES = {
     // Doğrudan istek OBS'de 500 hatası verir; ilk açılış menü bağlantısından yapılır.
     menuLabel: "Bölüm Ders Programı",
     parse: (html) => parsePortalPage(html, "departmentSchedule"),
-    render: renderPortalContent,
+    render: renderWeeklySchedule,
   },
   attendance: {
     title: "Devamsızlık Durumu",

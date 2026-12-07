@@ -27,7 +27,7 @@ const EN = {
   "AGNO": "GPA",
   "Kayıt tarihi": "Registration date",
   "Aktif dönem": "Current term",
-  "Öğrenim bilgisi": "Program info",
+  "{n}. sınıf": "Year {n}",
   "Yükleniyor…": "Loading…",
   "OBS verisi yok": "No OBS data",
   "Ders ve başarı": "Courses & grades",
