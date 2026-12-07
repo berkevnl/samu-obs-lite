@@ -358,6 +358,7 @@ function setStoredCookies(cookieStr) {
 }
 
 function clearSession() {
+  if (history.state) history.replaceState(null, "");
   sessionStorage.removeItem(STORAGE_KEYS.cookies);
   sessionStorage.removeItem(STORAGE_KEYS.authenticated);
   activeCategoryKey = null;
@@ -1464,6 +1465,7 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
 
     const html = await result.response.text();
     const doc = parseHtml(html);
+    if (activeCategoryKey !== categoryKey) return;
 
     if (isLoginPage(doc, result.finalUrl)) {
       await expireSession();
@@ -1577,13 +1579,28 @@ els.loginForm.addEventListener("submit", async (event) => {
 
 for (const btn of document.querySelectorAll(".category-card")) {
   btn.addEventListener("click", () => {
+    // Tarayıcının ve telefonun "geri" hareketi siteden çıkmak yerine ana sayfaya dönsün.
+    history.pushState({ category: btn.dataset.category }, "");
     openCategory(btn.dataset.category);
   });
 }
 
 els.backToCategoriesBtn.addEventListener("click", () => {
-  showDashboardHub();
+  // Geçmişte biriken kayıt kalmaması için düğme de tarayıcının "geri"sini kullanır.
+  if (history.state?.category) history.back();
+  else showDashboardHub();
 });
+
+window.addEventListener("popstate", (event) => {
+  // Giriş ekranındayken geçmiş hareketi görünümü değiştirmez.
+  if (els.dashboardSection.classList.contains("hidden")) return;
+  const category = event.state?.category;
+  if (category && CATEGORIES[category]) openCategory(category);
+  else showDashboardHub();
+});
+
+// Bir hizmet açıkken sayfa yenilenirse ana sayfa gösterilir; geçmiş de ana sayfaya alınır.
+if (history.state?.category) history.back();
 
 els.semesterSelect.addEventListener("change", async (event) => {
   const selectedValue = event.target.value;
