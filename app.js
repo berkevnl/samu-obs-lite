@@ -460,17 +460,15 @@ function findPageRedirect(html, doc) {
   return script?.[1] || refresh?.[1] || frame || "";
 }
 
-// OBS'nin ürettiği orijinal transkript PDF'ini alır. Bağlantı oturuma özel olduğu için
-// her seferinde güncel menüden okunur; belge yalnızca bellekte tutulur.
-async function loadTranscript() {
-  releaseTranscript();
+// OBS menüsündeki bağlantılar oturuma özeldir; her seferinde güncel menüden okunur.
+async function findMenuLink(label) {
   const home = await obsFetch(INDEX_PATH, { method: "GET", refererPath: LOGIN_PATH });
   const landed = await followAutoPostForms(await home.response.text(), home.finalUrl);
   const homeDoc = parseHtml(landed.html);
   if (isLoginPage(homeDoc, landed.finalUrl)) return { expired: true };
 
   const findLink = (html, base) => extractNavigationTargets(parseHtml(html), base)
-    .find((target) => target.label === TRANSCRIPT_LABEL);
+    .find((target) => target.label === label);
   let link = findLink(landed.html, landed.finalUrl) || findLink(dashboardHomeHtml, INDEX_PATH);
   if (!link) {
     // Menü bir iç çerçevede olabilir.
@@ -481,6 +479,15 @@ async function loadTranscript() {
       if (link) break;
     }
   }
+  return { link };
+}
+
+// OBS'nin ürettiği orijinal transkript PDF'ini alır. Bağlantı oturuma özel olduğu için
+// güncel menüden okunur; belge yalnızca bellekte tutulur.
+async function loadTranscript() {
+  releaseTranscript();
+  const { expired, link } = await findMenuLink(TRANSCRIPT_LABEL);
+  if (expired) return { expired: true };
   if (!link) throw new Error(t("Transkript bağlantısı OBS menüsünde bulunamadı."));
 
   let path = link.path;
@@ -1267,6 +1274,8 @@ const CATEGORIES = {
   departmentSchedule: {
     title: "Bölüm Ders Programı",
     path: "/oibs/std/std_time_table_dep.aspx",
+    // Doğrudan istek OBS'de 500 hatası verir; ilk açılış menü bağlantısından yapılır.
+    menuLabel: "Bölüm Ders Programı",
     parse: (html) => parsePortalPage(html, "departmentSchedule"),
     render: renderPortalContent,
   },
@@ -1390,7 +1399,16 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
         refererPath: category.path,
       });
     } else {
-      result = await obsFetch(category.path, {
+      let path = category.path;
+      if (category.menuLabel) {
+        const menu = await findMenuLink(category.menuLabel);
+        if (menu.expired) {
+          await expireSession();
+          return;
+        }
+        path = menu.link?.path || path;
+      }
+      result = await obsFetch(path, {
         method: "GET",
         refererPath: INDEX_PATH,
       });
