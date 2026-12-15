@@ -9,7 +9,9 @@ const MAX_REDIRECTS = 5;
 const SITE_HOME_PATH = "/__site/home";
 const SITE_HOME_URL = "https://samsun.edu.tr/";
 const SITE_ANNOUNCEMENT_PATH = "/__site/announcement";
+const SITE_FILE_PATH = "/__site/file";
 const MAX_SITE_REDIRECTS = 3;
+const MAX_SITE_FILE_BYTES = 5 * 1024 * 1024;
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "OPTIONS"]);
 
@@ -91,7 +93,7 @@ function toAllowedSiteUrl(rawUrl) {
 }
 
 // İstemciden gelen çerez, başlık veya parametre iletilmez; yalnızca herkese açık sayfa okunur.
-async function fetchSitePage(siteUrl, corsHeaders) {
+async function fetchSitePage(siteUrl, corsHeaders, { file = false } = {}) {
   try {
     // Duyuru adresleri çoğunlukla alt alan adına yönlenir (ör. sks.samsun.edu.tr).
     // Her yönlendirme aynı kurala göre yeniden doğrulanır.
@@ -99,7 +101,7 @@ async function fetchSitePage(siteUrl, corsHeaders) {
     let upstream = null;
     for (let hop = 0; hop <= MAX_SITE_REDIRECTS; hop += 1) {
       upstream = await fetch(currentUrl, {
-        headers: { Accept: "text/html", "Accept-Language": "tr-TR,tr;q=0.9" },
+        headers: { Accept: file ? "*/*" : "text/html", "Accept-Language": "tr-TR,tr;q=0.9" },
         redirect: "manual",
       });
       const location = upstream.headers.get("Location");
@@ -112,6 +114,22 @@ async function fetchSitePage(siteUrl, corsHeaders) {
     }
     if (upstream.status !== 200) {
       return new Response("Site unavailable", { status: 502, headers: corsHeaders });
+    }
+    if (file) {
+      // Yalnızca küçük Excel tabloları iletilir; başka dosya türleri ve büyük dosyalar reddedilir.
+      const path = new URL(currentUrl).pathname.toLowerCase();
+      const declared = Number(upstream.headers.get("Content-Length") || 0);
+      if (!/\.xlsx$/.test(path) || declared > MAX_SITE_FILE_BYTES) {
+        return new Response("Unsupported file", { status: 415, headers: corsHeaders });
+      }
+      const data = await upstream.arrayBuffer();
+      if (data.byteLength > MAX_SITE_FILE_BYTES) {
+        return new Response("File too large", { status: 413, headers: corsHeaders });
+      }
+      return new Response(data, {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/octet-stream", "Cache-Control": "no-store" },
+      });
     }
     return new Response(upstream.body, {
       status: 200,
@@ -169,6 +187,17 @@ export default {
         return new Response("Forbidden target", { status: 403, headers: corsHeaders });
       }
       return fetchSitePage(siteUrl, corsHeaders);
+    }
+
+    if (reqUrl.pathname === SITE_FILE_PATH) {
+      if (request.method !== "GET") {
+        return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
+      }
+      const fileUrl = toAllowedSiteUrl(reqUrl.searchParams.get("url"));
+      if (!fileUrl) {
+        return new Response("Forbidden target", { status: 403, headers: corsHeaders });
+      }
+      return fetchSitePage(fileUrl, corsHeaders, { file: true });
     }
 
     let currentUrl = new URL(reqUrl.pathname + reqUrl.search, TARGET_ORIGIN);

@@ -523,6 +523,124 @@ export function parseSiteAnnouncementHtml(htmlText) {
   return { blocks, links: links.slice(0, 10) };
 }
 
+// Sınav takvimi her bölümün kendi sitesindeki duyurulardan okunur. Adres, bölüm adından seçilir.
+// Liste https://samsun.edu.tr/fakulteler/ sayfasındaki bölüm bağlantılarından hazırlandı.
+const DEPARTMENT_SITES = [
+  ["Yapay Zeka ve Veri Mühendisliği", "yapayzekamuhendisligi"],
+  ["Yazılım Mühendisliği", "yazilimmuhendisligi"],
+  ["Coğrafya", "cografya"],
+  ["Felsefe", "felsefe"],
+  ["İletişim Tasarımı ve Yönetimi", "iletisimtasarim"],
+  ["Mütercim ve Tercümanlık", "mutercim-tercumanlik"],
+  ["Psikoloji", "psikoloji"],
+  ["Sağlık Yönetimi", "saglikyonetimi"],
+  ["Sosyoloji", "sosyoloji"],
+  ["Tarih", "tarih"],
+  ["Türk Dili ve Edebiyatı", "tde"],
+  ["Mimarlık", "mimarlik"],
+  ["Biyomedikal Mühendisliği", "biyomedikalmuhendisligi"],
+  ["Elektrik Elektronik Mühendisliği", "elektrikelektronikmuhendisligi"],
+  ["Endüstri Mühendisliği", "endustrimuhendisligi"],
+  ["Makine Mühendisliği", "makinemuhendisligi"],
+  ["Temel Bilimler", "temelbilimler"],
+  ["İklim Bilimi ve Meteoroloji Mühendisliği", "meteoroloji"],
+  ["Uçak Bakım ve Onarım", "ucakbakimveonarim"],
+  ["Havacılık ve Uzay Mühendisliği", "hum"],
+  ["Denizcilik İşletmeleri Yönetimi", "denizcilikisletmeleri"],
+  ["Ekonomi ve Finans", "ekonomivefinans"],
+  ["Uluslararası Ticaret ve İşletmecilik", "uti"],
+  ["Siyaset Bilimi ve Kamu Yönetimi", "siyasetbilimi"],
+  ["Elektrik ve Enerji", "elektrikveenerji"],
+  ["İnşaat", "insaat"],
+  ["Mimarlık ve Şehir Planlama", "mimarlikvesehirplanlama"],
+  ["Motorlu Araçlar ve Ulaştırma Teknolojileri", "motorluaraclarveulustirmateknolojileri"],
+  ["Hava Trafik Kontrolü", "havatrafikkontrol"],
+  ["Havacılık Yönetimi", "havacilikyonetimi"],
+  ["Pilotaj", "pilotaj"],
+];
+
+// Harf büyüklüğü, Türkçe karakter ve noktalama farkını yok sayan karşılaştırma anahtarı.
+function foldText(value) {
+  return cleanText(value).toLocaleLowerCase("tr-TR").normalize("NFD").replace(/\p{M}/gu, "").replace(/ı/g, "i").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+// Bölüm adını (ör. "YAZILIM MÜHENDİSLİĞİ" ya da "Yazılım Mühendisliği (İngilizce)") bölüm sitesine eşler.
+// Birden fazla ad uyarsa en uzun olan seçilir ("Mimarlık ve Şehir Planlama", "Mimarlık"tan önce gelir).
+export function findDepartmentSite(departmentName) {
+  const folded = ` ${foldText(departmentName)} `;
+  let best = null;
+  for (const [name, host] of DEPARTMENT_SITES) {
+    const key = foldText(name);
+    if (folded.includes(` ${key} `) && (!best || key.length > best.length)) best = { name, host, length: key.length };
+  }
+  return best ? { name: best.name, origin: `https://${best.host}.samsun.edu.tr` } : null;
+}
+
+// Ana sayfadaki "Fakülte/BÖLÜM" etiketinden bölüm kısmını alır.
+export function parseStudentDepartment(htmlText) {
+  const doc = new DOMParser().parseFromString(htmlText, "text/html");
+  return cleanText(doc.getElementById("lblOgrenciFakulte")?.textContent.split("/").slice(1).join("/"));
+}
+
+// Bölüm sitesinin /k/duyurular/ sayfasındaki duyuruları (yeniden eskiye) okur.
+export function parseDepartmentAnnouncementsHtml(htmlText) {
+  const doc = new DOMParser().parseFromString(htmlText, "text/html");
+  return Array.from(doc.querySelectorAll(".duyuru .boxs .box"), (box) => ({
+    title: cleanText(box.querySelector(".title")?.textContent),
+    url: toSiteUrl(box.querySelector("a[href]")?.getAttribute("href")),
+    time: cleanText(box.querySelector(".time")?.textContent),
+  })).filter((item) => item.title && item.url);
+}
+
+// Tabloda sınıflar renkle ayrılır: sarı 1., turuncu 2., yeşil 3., mavi 4. sınıf.
+// Renk tam eşleşmek yerine ton açısına göre sınıflanır; böylece aynı rengin tonları da tanınır.
+function classYearFromFill(hex) {
+  if (!/^[0-9A-F]{6}$/.test(hex || "")) return 0;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max - min < 0.25) return 0;
+  let hue;
+  if (max === r) hue = ((g - b) / (max - min)) * 60;
+  else if (max === g) hue = (2 + (b - r) / (max - min)) * 60;
+  else hue = (4 + (r - g) / (max - min)) * 60;
+  hue = (hue + 360) % 360;
+  if (hue >= 52 && hue < 70) return 1;
+  if (hue >= 30 && hue < 52) return 2;
+  if (hue >= 80 && hue < 160) return 3;
+  if (hue >= 170 && hue < 220) return 4;
+  return 0;
+}
+
+// readXlsxRows çıktısından, verilen sınıfın sınavlarını tarih sırasıyla çıkarır.
+export function parseExamTableRows(rows, classYear) {
+  const headerIndex = rows.findIndex((row) => row.cells.some((cell) => foldText(cell) === "dersin kodu"));
+  if (headerIndex < 0) return { found: false, exams: [], title: "" };
+  const column = (...names) => rows[headerIndex].cells.findIndex((cell) => names.some((name) => foldText(cell).startsWith(name)));
+  const index = {
+    code: column("dersin kodu"), name: column("dersin adi"), room: column("derslik"), instructor: column("ogretim uyesi"),
+    type: column("sinav tipi"), date: column("sinav tarihi"), time: column("saati"), duration: column("suresi"), proctors: column("gozetmen"),
+  };
+  const title = rows.slice(0, headerIndex).map((row) => row.cells.find(Boolean)).find(Boolean) || "";
+  const read = (cells, key) => (index[key] >= 0 ? cleanText(cells[index[key]]) : "");
+
+  const exams = rows.slice(headerIndex + 1)
+    .filter((row) => classYearFromFill(row.fill) === Number(classYear) && read(row.cells, "name"))
+    .map((row) => ({
+      code: read(row.cells, "code"),
+      name: read(row.cells, "name"),
+      room: read(row.cells, "room"),
+      instructor: read(row.cells, "instructor"),
+      type: read(row.cells, "type"),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(read(row.cells, "date")) ? read(row.cells, "date") : "",
+      time: read(row.cells, "time"),
+      duration: read(row.cells, "duration"),
+      proctors: read(row.cells, "proctors"),
+    }));
+  exams.sort((a, b) => `${a.date || "9"} ${a.time}`.localeCompare(`${b.date || "9"} ${b.time}`));
+  return { found: true, exams, title: cleanText(title) };
+}
+
 export function parsePortalPage(htmlText, kind) {
   const { doc, semesters, selectedSemester, formState } = parseBasePage(htmlText);
   let tables = [];

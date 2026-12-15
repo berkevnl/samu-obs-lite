@@ -42,6 +42,9 @@
     /* Dil seçici */
     .lang-btn { min-width: 2.25rem; border-radius: 0.4rem; padding: 0.3rem 0.5rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; color: #475569; transition: background-color 180ms ease, color 180ms ease; }
     .lang-btn.is-active { background: #0f172a; color: #ffffff; }
+    /* Seçili dilin üzerine gelince Tailwind hover rengi zemini açmasın; metin okunur kalsın. */
+    .lang-btn.is-active, .lang-btn.is-active:hover { background: #0f172a !important; color: #ffffff !important; }
+    .lang-btn.is-active:hover { background: #1e293b !important; }
 
     /* Tema düğmesi simgesi */
     #theme-toggle::before {
@@ -124,7 +127,7 @@
     body[data-theme="dark"] tr.hover\:bg-slate-50:hover td { background-color: #172238 !important; }
     body[data-theme="dark"] .app-header { background-color: rgba(17, 28, 46, 0.85) !important; border-color: #1e293b !important; }
     body[data-theme="dark"] .lang-btn { color: #cbd5e1 !important; }
-    body[data-theme="dark"] .lang-btn.is-active { background: #e2e8f0 !important; color: #0b1220 !important; }
+    body[data-theme="dark"] .lang-btn.is-active, body[data-theme="dark"] .lang-btn.is-active:hover { background: #e2e8f0 !important; color: #0b1220 !important; }
     body[data-theme="dark"] .tile-blue { background: rgba(59, 130, 246, 0.2) !important; color: #93c5fd !important; }
     body[data-theme="dark"] .tile-teal { background: rgba(20, 184, 166, 0.2) !important; color: #5eead4 !important; }
     body[data-theme="dark"] .tile-violet { background: rgba(139, 92, 246, 0.22) !important; color: #c4b5fd !important; }
@@ -184,6 +187,23 @@
     body[data-theme="dark"] #module-content .text-amber-800 { color: #fcd34d !important; }
     body[data-theme="dark"] #module-content .text-violet-800 { color: #c4b5fd !important; }
     body[data-theme="dark"] #module-content .text-rose-800 { color: #fda4af !important; }
+    /* Sınav takvimi: sınıf renkleri */
+    body[data-theme="dark"] #module-content .bg-yellow-50\/70 { background-color: rgba(234, 179, 8, 0.09) !important; }
+    body[data-theme="dark"] #module-content .bg-orange-50\/70 { background-color: rgba(249, 115, 22, 0.09) !important; }
+    body[data-theme="dark"] #module-content .bg-emerald-50\/70 { background-color: rgba(16, 185, 129, 0.09) !important; }
+    body[data-theme="dark"] #module-content .bg-sky-50\/70 { background-color: rgba(14, 165, 233, 0.09) !important; }
+    body[data-theme="dark"] #module-content .bg-sky-50 { background-color: rgba(14, 165, 233, 0.16) !important; }
+    body[data-theme="dark"] #module-content .bg-yellow-100 { background-color: rgba(234, 179, 8, 0.24) !important; }
+    body[data-theme="dark"] #module-content .bg-orange-100 { background-color: rgba(249, 115, 22, 0.24) !important; }
+    body[data-theme="dark"] #module-content .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.24) !important; }
+    body[data-theme="dark"] #module-content .bg-sky-100 { background-color: rgba(14, 165, 233, 0.24) !important; }
+    body[data-theme="dark"] #module-content .bg-violet-100 { background-color: rgba(139, 92, 246, 0.26) !important; }
+    body[data-theme="dark"] #module-content .bg-white\/70 { background-color: rgba(15, 23, 42, 0.45) !important; }
+    body[data-theme="dark"] #module-content .text-yellow-900 { color: #fde047 !important; }
+    body[data-theme="dark"] #module-content .text-orange-900 { color: #fdba74 !important; }
+    body[data-theme="dark"] #module-content .text-emerald-900 { color: #6ee7b7 !important; }
+    body[data-theme="dark"] #module-content .text-sky-900 { color: #7dd3fc !important; }
+    body[data-theme="dark"] #module-content .divide-slate-100 > * + * { border-color: #263449 !important; }
     body[data-theme="dark"] #module-content .border-l-blue-700 { border-left-color: #60a5fa !important; }
     body[data-theme="dark"] #module-content .border-l-emerald-700 { border-left-color: #34d399 !important; }
     body[data-theme="dark"] #module-content .border-l-amber-700 { border-left-color: #fbbf24 !important; }
