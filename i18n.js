@@ -58,6 +58,7 @@ const EN = {
   "Duyuruyu bölüm sitesinde aç": "Open the announcement on the department site",
   "Sınav takvimini indir": "Download the exam schedule",
   "Duyuruda okunabilir bir sınav tablosu (Excel) bulunamadı. Duyuruyu bölüm sitesinden açabilirsin.": "No readable exam table (Excel) was found in the announcement. You can open it on the department site.",
+  "Bu sınav takvimi alınamadı. Duyuruyu bölüm sitesinden açabilirsin.": "This exam schedule could not be loaded. You can open the announcement on the department site.",
   "Bu tabloda {n}. sınıf için sınav bulunamadı.": "No exams for year {n} were found in this table.",
   "{n} dk": "{n} min",
   "Tarih belirtilmemiş": "Date not specified",

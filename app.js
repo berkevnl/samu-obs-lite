@@ -980,19 +980,36 @@ async function loadExamSchedule() {
   const student = { classYear, department: site.name };
 
   const listResponse = await fetchSiteText(SITE_ANNOUNCEMENT_PATH, `${site.origin}/k/duyurular/`);
-  const announcement = parseDepartmentAnnouncementsHtml(await listResponse.text())
-    .find((item) => isExamScheduleTitle(item.title));
-  if (!announcement) return { hasData: true, state: "none", student };
+  const matches = parseDepartmentAnnouncementsHtml(await listResponse.text())
+    .filter((item) => isExamScheduleTitle(item.title));
+  if (!matches.length) return { hasData: true, state: "none", student };
 
+  // Liste yeniden eskiye gelir. En yeni duyurunun dönemine ait takvimlerin hepsi, eskiden yeniye gösterilir.
+  const term = examTerm(matches[0].title);
+  const announcements = matches.filter((item) => examTerm(item.title) === term).reverse();
+
+  // Tek bir duyurunun alınamaması diğer takvimleri gizlemesin; hiçbiri alınamazsa hata gösterilir.
+  const results = await Promise.allSettled(announcements.map((item) => loadExamAnnouncement(item, classYear)));
+  if (results.every((result) => result.status === "rejected")) throw results[0].reason;
+  const schedules = results.map((result, i) => result.status === "fulfilled" ? result.value : { announcement: announcements[i], failed: true });
+  return { hasData: true, state: "found", student, schedules };
+}
+
+// Başlıktaki "2026-2027 ... Güz" bilgisinden dönemi çıkarır; yazılmamışsa boş döner.
+function examTerm(title) {
+  const text = title.toLocaleLowerCase("tr-TR");
+  return [text.match(/\d{4}\s*-\s*\d{4}/)?.[0].replace(/\s/g, ""), text.match(/güz|bahar|yaz/)?.[0]].filter(Boolean).join(" ");
+}
+
+async function loadExamAnnouncement(announcement, classYear) {
   const pageResponse = await fetchSiteText(SITE_ANNOUNCEMENT_PATH, announcement.url);
   const { links } = parseSiteAnnouncementHtml(await pageResponse.text());
   const file = links.find((link) => /\.xlsx(?:$|\?)/i.test(link.url));
-  if (!file) return { hasData: true, state: "noFile", student, announcement };
+  if (!file) return { announcement };
 
   const fileResponse = await fetchSiteText(SITE_FILE_PATH, file.url);
   const table = parseExamTableRows(await readXlsxRows(await fileResponse.arrayBuffer()), classYear);
-  if (!table.found) return { hasData: true, state: "noFile", student, announcement, file };
-  return { hasData: true, state: "found", student, announcement, file, table };
+  return { announcement, file, table };
 }
 
 function createAnnouncementBlock(block) {
@@ -1132,13 +1149,24 @@ function renderExamContent(parsed) {
     return;
   }
 
-  const { announcement, file, student } = parsed;
-  const card = document.createElement("section");
-  card.className = "flex items-start gap-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200";
-  const titleWrap = document.createElement("div");
-  titleWrap.className = "min-w-0 flex-1";
+  // Her takvim kendi başlık kartıyla ayrı bir bölümdür; aralarına çizgi çekilir.
+  const wrap = document.createElement("div");
+  wrap.className = "space-y-8";
+  parsed.schedules.forEach((schedule, i) => {
+    const section = createExamSchedule(schedule, parsed.student);
+    if (i > 0) section.classList.add("border-t-4", "border-slate-300", "pt-8");
+    wrap.appendChild(section);
+  });
+  els.moduleContent.appendChild(wrap);
+}
+
+function createExamSchedule({ announcement, file, table, failed }, student) {
+  const section = document.createElement("section");
+  section.className = "space-y-3";
+  const card = document.createElement("header");
+  card.className = "rounded-2xl border-l-4 border-blue-700 bg-white p-4 shadow-sm ring-1 ring-slate-200";
   const title = document.createElement("h3");
-  title.className = "text-base font-semibold leading-snug text-slate-900";
+  title.className = "text-lg font-bold leading-snug text-slate-900";
   title.textContent = announcement.title;
   const meta = document.createElement("p");
   meta.className = "mt-0.5 text-xs text-slate-600";
@@ -1154,27 +1182,28 @@ function renderExamContent(parsed) {
     anchor.textContent = label;
     links.appendChild(anchor);
   }
-  titleWrap.append(title, meta, links);
-  card.appendChild(titleWrap);
-  els.moduleContent.appendChild(card);
+  card.append(title, meta, links);
+  section.appendChild(card);
 
-  if (parsed.state === "noFile") {
-    els.moduleContent.appendChild(createEmptyBox(t("Duyuruda okunabilir bir sınav tablosu (Excel) bulunamadı. Duyuruyu bölüm sitesinden açabilirsin.")));
-    return;
+  if (failed) {
+    section.appendChild(createEmptyBox(t("Bu sınav takvimi alınamadı. Duyuruyu bölüm sitesinden açabilirsin.")));
+    return section;
   }
-  if (parsed.table.exams.length === 0) {
-    els.moduleContent.appendChild(createEmptyBox(t("Bu tabloda {n}. sınıf için sınav bulunamadı.", { n: student.classYear })));
-    return;
+  if (!table?.found) {
+    section.appendChild(createEmptyBox(t("Duyuruda okunabilir bir sınav tablosu (Excel) bulunamadı. Duyuruyu bölüm sitesinden açabilirsin.")));
+    return section;
+  }
+  if (table.exams.length === 0) {
+    section.appendChild(createEmptyBox(t("Bu tabloda {n}. sınıf için sınav bulunamadı.", { n: student.classYear })));
+    return section;
   }
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const days = new Map();
-  for (const exam of parsed.table.exams) days.set(exam.date, [...(days.get(exam.date) || []), exam]);
+  for (const exam of table.exams) days.set(exam.date, [...(days.get(exam.date) || []), exam]);
   const tint = EXAM_TINTS[student.classYear] || EXAM_TINTS[1];
-  const list = document.createElement("div");
-  list.className = "space-y-3";
-  for (const [date, exams] of days) list.appendChild(createExamDay(date, exams, tint, today));
-  els.moduleContent.appendChild(list);
+  for (const [date, exams] of days) section.appendChild(createExamDay(date, exams, tint, today));
+  return section;
 }
 
 function renderPortalContent(parsed) {
