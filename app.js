@@ -1637,7 +1637,7 @@ async function expireSession() {
   showError(t("Oturum süresi doldu, lütfen tekrar giriş yapın."));
 }
 
-async function openCategory(categoryKey, { semesterValue = null, filterValues = null, filterName = null, retried = false } = {}) {
+async function openCategory(categoryKey, { semesterValue = null, filterValues = null, filterName = null, retried = false, reopenMenu = false } = {}) {
   const category = CATEGORIES[categoryKey];
   if (!category) return;
 
@@ -1678,7 +1678,27 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
       return;
     }
     let result;
-    if ((semesterValue || Object.keys(activeFilterValues).length) && activeFormState) {
+    const isPostback = Boolean((semesterValue || Object.keys(activeFilterValues).length) && activeFormState);
+    let menuPath = "";
+    if (category.menuLabel && (!isPostback || reopenMenu)) {
+      // Menü bağlantısı hedef sayfayı oturumda tutar; paralel istekler araya girerse OBS hata sayfası döndürür.
+      await Promise.all([overviewPending, classAverageQueue]);
+      if (isStale()) return;
+      const menu = await findMenuLink(category.menuLabel);
+      if (isStale()) return;
+      if (menu.expired) {
+        await expireSession();
+        return;
+      }
+      menuPath = menu.link?.path || "";
+    }
+    if (isPostback) {
+      // Hata sonrası sayfa menüden yeniden açılır, ardından aynı seçim aynı form durumuyla tekrar gönderilir.
+      if (menuPath) {
+        const reopened = await obsFetch(menuPath, { method: "GET", refererPath: INDEX_PATH });
+        await reopened.response.text();
+        if (isStale()) return;
+      }
       const formData = new URLSearchParams({
         ...activeFormState,
         ...activeFilterValues,
@@ -1694,20 +1714,7 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
         refererPath: category.path,
       });
     } else {
-      let path = category.path;
-      if (category.menuLabel) {
-        // Menü bağlantısı hedef sayfayı oturumda tutar; paralel istekler araya girerse OBS hata sayfası döndürür.
-        await Promise.all([overviewPending, classAverageQueue]);
-        if (isStale()) return;
-        const menu = await findMenuLink(category.menuLabel);
-        if (isStale()) return;
-        if (menu.expired) {
-          await expireSession();
-          return;
-        }
-        path = menu.link?.path || path;
-      }
-      result = await obsFetch(path, {
+      result = await obsFetch(menuPath || category.path, {
         method: "GET",
         refererPath: INDEX_PATH,
       });
@@ -1725,9 +1732,15 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
     const parsed = category.parse(html);
     // Program/sınıf seçimi de ders de yoksa gelen sayfa ders programı değil, OBS'nin hata sayfasıdır.
     if (categoryKey === "departmentSchedule" && !parsed.hasData && !parsed.selectOptions.length) {
-      if (retried) throw new Error(t("OBS bölüm ders programını döndürmedi. Lütfen tekrar dene."));
-      activeFormState = null;
-      return openCategory(categoryKey, { retried: true });
+      if (retried) {
+        // Eski seçimin programı yeni seçimin altında kalıp yanıltmasın.
+        currentView = null;
+        els.moduleContent.replaceChildren();
+        els.moduleCount.textContent = "";
+        throw new Error(t("OBS bölüm ders programını döndürmedi. Lütfen tekrar dene."));
+      }
+      // Kullanıcının seçtiği dönem, program ve sınıf yeniden denemede korunur.
+      return openCategory(categoryKey, { semesterValue, filterValues: { ...activeFilterValues }, filterName, retried: true, reopenMenu: true });
     }
     activeFormState = parsed.formState || null;
     for (const filter of parsed.selectOptions || []) {
@@ -1736,7 +1749,7 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
       if (selected) activeFilterValues[filter.name] = selected.value;
     }
     // Bölüm programı ilk GET'te tablo göstermeyebilir; seçili program/sınıfla bir kez daha istenir.
-    if (categoryKey === "departmentSchedule" && !parsed.hasData && !retried && parsed.selectOptions?.length) {
+    if (categoryKey === "departmentSchedule" && !parsed.hasData && !isPostback && !retried && parsed.selectOptions?.length) {
       const first = parsed.selectOptions.find((filter) => filter.name === "cmbProgram") || parsed.selectOptions[0];
       return openCategory(categoryKey, { filterValues: { ...activeFilterValues }, filterName: first.name, retried: true });
     }
