@@ -15,6 +15,7 @@ def grid(n, trailing=True, extra="", gid="grdGenel"):
     return f'<table id="{gid}"><tr><th>Ders Kodu</th><th>Ders Adı</th><th>Devamsızlık</th>{e}</tr>{rows}{extra}</table>'
 PAGER='<tr><td colspan="4"><select id="grdGenel_cmb_PageSelector"><option selected>1</option></select></td></tr>'
 SEM=lambda s:'<select id="cmbDonemler">'+"".join(f'<option value="{v}"{" selected" if v==s else ""}>{l}</option>' for v,l in(("1","Güz"),("2","Bahar")))+"</select>"
+INFO='<table id="x"><tr><th>Açıklama</th></tr><tr><td>Not</td></tr></table>'
 state={}
 def handle(route):
     r=route.request; path=urlparse(r.url).path; body="<p></p>"
@@ -42,7 +43,12 @@ with sync_playwright() as p:
       ("1c no pager",grid(8),"8 kayıt",8),("1d no trailing column",grid(8,False),"8 kayıt",8),
       ("1e total row stays visible, not counted",grid(8,extra='<tr><td colspan="2">Toplam</td><td>28</td><td></td></tr>'),"8 kayıt",9),
       ("1f second info table not counted",grid(8)+'<table id="x"><tr><th>Açıklama</th></tr><tr><td>Not</td></tr></table>',"8 kayıt",9),
-      ("1g unknown headers fall back to rows",'<table id="y"><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>',"1 kayıt",1)]:
+      ("1g unknown headers fall back to rows",'<table id="y"><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>',"1 kayıt",1),
+      ("1h no courses, only a total row",grid(0,extra='<tr><td colspan="2">Toplam</td><td>0</td><td></td></tr>'),"0 kayıt",1),
+      ("1i no courses, only a note row",grid(0,False,'<tr><td colspan="3">Kayıt bulunamadı</td></tr>'),"0 kayıt",1),
+      ("1j empty course table next to an info table",grid(0)+INFO,"0 kayıt",1),
+      ("1k unknown headers, several rows",'<table id="y"><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table>',"2 kayıt",2),
+      ("1l header and row widths differ",'<table id="z"><tr><th>Ders Kodu</th><th colspan="2">Devamsızlık</th></tr><tr><td>TST1</td><td>1</td><td>2</td></tr><tr><td>TST2</td><td>0</td><td>0</td></tr><tr><td>Toplam</td><td>1</td><td>2</td></tr></table>',"2 kayıt",3)]:
         state["att"]=html; op("attendance"); i=info(); check(n,i["count"]==want and len(i["rows"])==shown,(i["count"],len(i["rows"])))
     card="document.querySelector('.category-card[data-category=advisor]').innerText"
     t=pg.evaluate(card.replace("innerText","textContent")); check("4a card does not promise contact details","iletişim" not in t," ".join(t.split()))

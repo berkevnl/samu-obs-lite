@@ -684,12 +684,17 @@ export function parseExamTableRows(rows, classYear) {
   return { found: true, exams, title: cleanText(title) };
 }
 
-// Ders sütunu dolu olan tam satırları sayar. Ders sütunu yoksa 0 döner.
+// Ders satırlarını sayar; toplam ve tek hücreli açıklama satırları ders değildir.
+// Ders sütunu yoksa tablo yapısı bilinmiyordur ve null döner (0 ders ile karışmaz).
 function countCourseRows({ headers, rows }) {
   const column = headers.findIndex((header) => /^ders/.test(header.toLocaleLowerCase("tr-TR")));
-  if (column < 0) return 0;
-  return rows.filter((row) => row.length === headers.length && row[column]
-    && !/^(?:genel )?toplam/.test(row[column].toLocaleLowerCase("tr-TR"))).length;
+  if (column < 0) return null;
+  return rows.filter((row) => {
+    const filled = row.filter(Boolean);
+    if (filled.length < 2 || /^(?:genel )?toplam/.test(filled[0].toLocaleLowerCase("tr-TR"))) return false;
+    // Satır genişliği başlıkla uyuşmuyorsa ders sütununun yeri bilinemez.
+    return row.length !== headers.length || Boolean(row[column]);
+  }).length;
 }
 
 export function parsePortalPage(htmlText, kind) {
@@ -697,6 +702,7 @@ export function parsePortalPage(htmlText, kind) {
   let tables = [];
   let profile = [];
   let scheduleDays = [];
+  let courseCount = null;
 
   if (kind === "advisor") {
     for (const [label, id] of [
@@ -717,34 +723,41 @@ export function parsePortalPage(htmlText, kind) {
       .filter((table) => table.rows.length);
   } else {
     tables = Array.from(doc.querySelectorAll("table[id]"))
-      .map((table) => ({ title: "", ...parseTable(table) }))
-      .filter((table) => table.rows.length);
+      .map((table) => ({ title: "", ...parseTable(table) }));
+    // Ders tablosu boş olsa da sayılır; yoksa yandaki açıklama tablosu kayıt sanılır.
+    if (kind === "attendance") {
+      const counts = tables.map(countCourseRows).filter((count) => count !== null);
+      if (counts.length) courseCount = counts.reduce((total, count) => total + count, 0);
+    }
+    tables = tables.filter((table) => table.rows.length);
   }
 
   if (kind === "attendance") {
     // "teorik:0 uygulama:0" gibi hücreleri "Teorik: 0 | Uygulama: 0" biçimine çevirir.
     tables = tables.map((table) => ({
       ...table,
-      rows: table.rows.map((row) => row.map(formatLabelPairs)),
+      rows: table.rows
+        // Sayfa seçici satırı (yalnızca sayfa numarası içeren tek hücre) kayıt değildir.
+        .filter((row) => row.length > 1 || /\p{L}/u.test(row[0]))
+        .map((row) => row.map(formatLabelPairs)),
     }));
     tables = tables.map((table) => {
       const lastColumn = table.headers.length - 1;
+      // Birleştirilmiş hücreli kısa satırlarda son sütun yoktur; onlara bakılmaz ve kırpılmazlar.
+      const fullRows = table.rows.filter((row) => row.length === table.headers.length);
       const isEmptyTrailingColumn = lastColumn >= 0 && (
-        !table.headers[lastColumn] || table.rows.every((row) => !row[lastColumn])
+        !table.headers[lastColumn] || (fullRows.length > 0 && fullRows.every((row) => !row[lastColumn]))
       );
       if (!isEmptyTrailingColumn) return table;
       return {
         ...table,
         headers: table.headers.slice(0, -1),
-        // Tek hücreli sayfa seçici satırı sütun atılınca boş kalır; görünmeyen satır kayıt sayılmaz.
-        rows: table.rows.map((row) => row.slice(0, -1)).filter((cells) => cells.some(Boolean)),
+        rows: table.rows.map((row) => (row.length === table.headers.length ? row.slice(0, -1) : row)),
       };
     }).filter((table) => table.rows.length);
   }
 
   const rowCount = tables.reduce((total, table) => total + table.rows.length, 0);
-  // Devamsızlıkta başlıktaki sayı ders sayısıdır; toplam veya açıklama satırları sayılmaz.
-  const courseCount = kind === "attendance" ? tables.reduce((total, table) => total + countCourseRows(table), 0) : 0;
 
   const selectOptions = Array.from(doc.querySelectorAll("select"))
     .filter((select) => select.id !== "grdGenel_cmb_PageSelector" && select.id !== "cmbDonemler")
@@ -769,6 +782,6 @@ export function parsePortalPage(htmlText, kind) {
     profile,
     scheduleDays,
     selectOptions,
-    count: scheduleDays.reduce((total, day) => total + day.lessons.length, 0) || courseCount || rowCount,
+    count: scheduleDays.reduce((total, day) => total + day.lessons.length, 0) || (courseCount ?? rowCount),
   };
 }
