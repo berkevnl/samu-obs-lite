@@ -1621,7 +1621,7 @@ function renderParsedView(category, parsed) {
   renderModuleFilters(parsed.selectOptions);
 
   els.moduleContent.innerHTML = "";
-  if (!parsed.hasData) {
+  if (!parsed.hasData && !parsed.isEmpty) {
     showStatus(t("{title} içeriği sayfada bulunamadı.", { title: t(category.title) }));
   } else {
     clearStatus();

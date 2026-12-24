@@ -12,7 +12,7 @@ threading.Thread(target=srv.serve_forever,daemon=True).start()
 st={}
 def sel(i,vals,cur): return f'<select id="{i}" name="{i}">'+"".join(f'<option value="{v}"{" selected" if v==cur else ""}>{i}{v}</option>' for v in vals)+"</select>"
 def pagehtml(t,p,c):
-    les="" if (t,p,c)==st.get("empty") else f'<table id="grd0"><tr><th>Saat</th><th>K</th><th>A</th><th>D</th><th>H</th></tr><tr><td>09:00-10:00</td><td>X (1)</td><td>DERS-{t}-{p}-{c}</td><td>D</td><td>H</td></tr></table>'
+    les=st.get("body","") if (t,p,c)==st.get("empty") else f'<table id="grd0"><tr><th>Saat</th><th>K</th><th>A</th><th>D</th><th>H</th></tr><tr><td>09:00-10:00</td><td>X (1)</td><td>DERS-{t}-{p}-{c}</td><td>D</td><td>H</td></tr></table>'
     return f'<form><input type="hidden" name="__VIEWSTATE" value="{t}|{p}|{c}"></form>'+sel("cmbDonemler","12",t)+sel("cmbProgram","12",p)+sel("cmbSinif","1234",c)+les
 def handle(route):
     r=route.request; path=urlparse(r.url).path; code,body=200,"<p></p>"
@@ -46,14 +46,28 @@ with sync_playwright() as p:
     def state(pg): return pg.evaluate("([t,p,c])=>({sel:[t,p,c].map(s=>document.querySelector(s)?.value).join('-'),text:document.querySelector('#module-content').innerText.match(/DERS-[\\d-]+/)?.[0]||'',banner:document.querySelector('#status-banner').innerText})",[T,P,C])
     def expect(n,pg,want):
         s=state(pg); check(n,s["sel"]==want and s["text"]=="DERS-"+want and not s["banner"],s)
-    pg=start(); pick(pg,T,"2"); pick(pg,P,"2"); pick(pg,C,"3"); expect("5a normal selection",pg,"2-2-3")
-    st["fail"]=1; pick(pg,C,"4"); expect("5b class kept after an error",pg,"2-2-4")
-    st["fail"]=1; pick(pg,T,"1"); expect("5c term change kept, program/class kept",pg,"1-2-4")
-    pick(pg,T,"2"); st["fail"]=1; pick(pg,P,"1"); expect("5d program kept (class resets as in OBS)",pg,"2-1-1")
-    pick(pg,C,"2"); before=st["posts"]; st["fail"]=99; pick(pg,C,"3"); s=state(pg)
-    check("5e lasting error: message, bounded retries, selection kept","hata" in s["banner"] and st["posts"]-before==2 and s["sel"]=="2-1-3" and s["text"]=="",s)
-    st["fail"]=0; st["ready"]=True; pick(pg,C,"4"); expect("5f works again after a lasting error",pg,"2-1-4")
-    pg=start(empty=("1","1","3")); pick(pg,C,"3"); s=state(pg)
-    check("5g truly empty class stays selected",s["sel"]=="1-1-3" and s["text"]=="",s)
+    PART=(sys.argv[1:] or ["all"])[0]
+    if PART in ("all","selection"):
+        pg=start(); pick(pg,T,"2"); pick(pg,P,"2"); pick(pg,C,"3"); expect("5a normal selection",pg,"2-2-3")
+        st["fail"]=1; pick(pg,C,"4"); expect("5b class kept after an error",pg,"2-2-4")
+        st["fail"]=1; pick(pg,T,"1"); expect("5c term change kept, program/class kept",pg,"1-2-4")
+        pick(pg,T,"2"); st["fail"]=1; pick(pg,P,"1"); expect("5d program kept (class resets as in OBS)",pg,"2-1-1")
+        pick(pg,C,"2"); before=st["posts"]; st["fail"]=99; pick(pg,C,"3"); s=state(pg)
+        check("5e lasting error: message, bounded retries, selection kept","hata" in s["banner"] and st["posts"]-before==2 and s["sel"]=="2-1-3" and s["text"]=="",s)
+        st["fail"]=0; st["ready"]=True; pick(pg,C,"4"); expect("5f works again after a lasting error",pg,"2-1-4")
+    if PART in ("all","empty"):
+        # A class without lessons is a valid answer; only unreadable content is a warning.
+        HEAD='<tr><th>Saat</th><th>K</th><th>A</th><th>D</th><th>H</th></tr>'
+        EMPTY="haftalık ders programı bulunamadı"
+        def empty_case(n,body,warn):
+            pg=start(empty=("1","1","3"),body=body); before=st["posts"]; pick(pg,C,"3"); s=state(pg)
+            text=pg.evaluate("document.querySelector('#module-content').innerText")
+            check(n,s["sel"]=="1-1-3" and s["text"]=="" and EMPTY in text and bool(s["banner"])==warn and st["posts"]-before==1,s)
+            return pg
+        pg=empty_case("5g empty class, no day tables: no warning","",False)
+        pick(pg,C,"4"); expect("5h lessons shown after an empty class",pg,"1-1-4")
+        empty_case("5i empty class, header-only day table: no warning",f'<table id="grd0">{HEAD}</table>',False)
+        empty_case("5j empty class, 'no records' row: no warning",f'<table id="grd0">{HEAD}<tr><td colspan="5">Kayıt bulunamadı</td></tr></table>',False)
+        empty_case("5k unreadable rows keep the warning",f'<table id="grd0">{HEAD}<tr><td>09:00</td><td>X</td></tr></table>',True)
     b.close()
 print(sum(res),"/",len(res)); sys.exit(0 if all(res) else 1)

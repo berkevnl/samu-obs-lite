@@ -81,6 +81,6 @@ with sync_playwright() as p:
         reset(dep_fail=99); pg, _ = page_for(False); pg.wait_for_timeout(500); opencat(pg, "departmentSchedule"); pg.wait_for_timeout(1000)
         check("3c lasting OBS error is not shown as 0 lessons", "0 ders" not in txt(pg, "#module-count") and "hata" in txt(pg, "#status-banner").lower() and st["dep_hits"] <= 3, repr(txt(pg, "#status-banner")) + f" hits={st['dep_hits']}")
         reset(dep_empty=True); pg, _ = page_for(False); pg.wait_for_timeout(500); opencat(pg, "departmentSchedule"); pg.wait_for_timeout(1000)
-        check("3d truly empty timetable still says empty", "bulunamadı" in txt(pg, "#module-content"))
+        check("3d truly empty timetable says empty, without a warning", "bulunamadı" in txt(pg, "#module-content") and not vis(pg, "#status-banner"))
     b.close()
 print(sum(res), "/", len(res)); sys.exit(0 if all(res) else 1)

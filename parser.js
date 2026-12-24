@@ -450,6 +450,14 @@ function parseDepartmentSchedule(doc) {
   return days.filter((day, index) => index < 5 || day.lessons.length);
 }
 
+// Program/sınıf seçimi gelmiş ama ders yoksa sayfa geçerlidir, yalnızca boştur (OBS boş gün tablosunu basmayabilir).
+// Okunamayan ders satırı varsa sayfa yapısı değişmiş olabilir; o zaman boş sayılmaz.
+function isEmptyDepartmentSchedule(doc) {
+  if (!doc.querySelector("select:not(#cmbDonemler) option")) return false;
+  const tables = Array.from(doc.querySelectorAll('table[id^="grd"]')).filter((table) => /^grd\d$/.test(table.id));
+  return tables.every((table) => parseTable(table).rows.every((cells) => cells.length < 2));
+}
+
 // Yalnızca üniversitenin kendi alan adındaki https adresleri kabul edilir.
 function toSiteUrl(value) {
   if (!value) return "";
@@ -775,6 +783,8 @@ export function parsePortalPage(htmlText, kind) {
 
   return {
     hasData: kind === "internship" || tables.length > 0 || profile.length > 0 || scheduleDays.some((day) => day.lessons.length > 0),
+    // Geçerli ama derssiz sayfa; içerik bulunamadı uyarısı gösterilmez.
+    isEmpty: kind === "departmentSchedule" && isEmptyDepartmentSchedule(doc),
     formState,
     semesters,
     selectedSemester,
