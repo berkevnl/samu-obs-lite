@@ -87,6 +87,7 @@ let siteFeedRequest = 0; // Çıkıştan sonra gelen eski yanıtlar yok sayılı
 let gradeCards = new Map(); // Ders → ekrandaki kartı; ortalama gelince yalnızca o kart yenilenir.
 const classAverageCache = new Map(); // Yalnızca bellekte tutulur, çıkışta silinir.
 let classAverageQueue = Promise.resolve();
+let categoryRequest = 0; // Sayfa veya dönem değişince eski isteğin yanıtı yok sayılır.
 let studentPlacementPending = null; // Sınav takvimi, bölüm ve sınıf okunana kadar bu isteği bekler.
 
 function getStoredCookies() {
@@ -386,6 +387,7 @@ function clearSession() {
   overviewLoading = false;
   siteFeedRequest += 1;
   studentPlacementPending = null;
+  categoryRequest += 1;
   classAverageCache.clear();
   gradeCards = new Map();
   siteFeed = { status: "loading", news: [], announcements: [] };
@@ -434,6 +436,7 @@ function setModuleLoading(isLoading) {
 }
 
 function showDashboardHub() {
+  categoryRequest += 1;
   activeCategoryKey = null;
   activeFormState = null;
   activeFilterValues = {};
@@ -1636,7 +1639,18 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
   const category = CATEGORIES[categoryKey];
   if (!category) return;
 
-  if (activeCategoryKey !== categoryKey) activeFilterValues = {};
+  const requestId = ++categoryRequest;
+  const isStale = () => requestId !== categoryRequest;
+  if (activeCategoryKey !== categoryKey) {
+    activeFilterValues = {};
+    activeFormState = null;
+    // Önceki sayfanın içeriği yeni başlığın altında görünmesin. Dönem değişiminde içerik yerinde kalır.
+    currentView = null;
+    els.moduleContent.replaceChildren();
+    els.moduleCount.textContent = "";
+    renderSemesterSelect();
+    renderModuleFilters();
+  }
   if (filterValues) activeFilterValues = { ...filterValues };
   activeCategoryKey = categoryKey;
   clearStatus();
@@ -1651,7 +1665,7 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
       renderModuleFilters();
       els.moduleCount.textContent = "";
       const loaded = await category.load();
-      if (activeCategoryKey !== categoryKey) return;
+      if (isStale()) return;
       if (loaded.expired) {
         await expireSession();
         return;
@@ -1681,6 +1695,7 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
       let path = category.path;
       if (category.menuLabel) {
         const menu = await findMenuLink(category.menuLabel);
+        if (isStale()) return;
         if (menu.expired) {
           await expireSession();
           return;
@@ -1695,7 +1710,7 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
 
     const html = await result.response.text();
     const doc = parseHtml(html);
-    if (activeCategoryKey !== categoryKey) return;
+    if (isStale()) return;
 
     if (isLoginPage(doc, result.finalUrl)) {
       await expireSession();
@@ -1718,9 +1733,10 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
     renderParsedView(category, parsed);
     void category.afterRender?.(parsed);
   } catch (err) {
+    if (isStale()) return;
     showStatus(t("{title} yüklenirken hata oluştu: {msg}", { title: t(category.title), msg: err.message }));
   } finally {
-    setModuleLoading(false);
+    if (!isStale()) setModuleLoading(false);
   }
 }
 
