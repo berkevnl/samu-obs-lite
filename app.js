@@ -1229,22 +1229,43 @@ function renderExamContent(parsed) {
     return;
   }
 
-  // Her takvim kendi başlık kartıyla ayrı bir bölümdür; aralarına çizgi çekilir.
+  // Takvimler kapalı başlıklar olarak listelenir; öğrenci yalnızca istediğini açar.
   const wrap = document.createElement("div");
-  wrap.className = "space-y-8";
-  parsed.schedules.forEach((schedule, i) => {
-    const section = createExamSchedule(schedule, parsed.student);
-    if (i > 0) section.classList.add("border-t-4", "border-slate-300", "pt-8");
-    wrap.appendChild(section);
-  });
+  wrap.className = "space-y-3";
+  wrap.append(...parsed.schedules.map((schedule) => createExamSchedule(schedule, parsed.student)));
   els.moduleContent.appendChild(wrap);
 }
 
-function createExamSchedule({ announcement, file, table, failed }, student) {
-  const section = document.createElement("section");
-  section.className = "space-y-3";
-  const card = document.createElement("header");
-  card.className = "rounded-2xl border-l-4 border-blue-700 bg-white p-4 shadow-sm ring-1 ring-slate-200";
+function createChevron() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "h-5 w-5 shrink-0 text-slate-500 transition-transform group-open:rotate-180");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M6 9l6 6 6-6");
+  svg.appendChild(path);
+  return svg;
+}
+
+function createExamSchedule(schedule, student) {
+  const { announcement, file, table, failed } = schedule;
+  const details = document.createElement("details");
+  details.className = "group";
+  // Açık takvim, dil değişince yeniden çizimde de açık kalır.
+  details.open = Boolean(schedule.open);
+  details.addEventListener("toggle", () => { schedule.open = details.open; });
+  const card = document.createElement("summary");
+  card.className = "flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl border-l-4 border-blue-700 bg-white p-4 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 [&::-webkit-details-marker]:hidden";
+  const heading = document.createElement("div");
+  heading.className = "min-w-0";
+  const section = document.createElement("div");
+  section.className = "space-y-3 pt-3";
+  details.append(card, section);
   const title = document.createElement("h3");
   title.className = "text-lg font-bold leading-snug text-slate-900";
   title.textContent = announcement.title;
@@ -1252,7 +1273,7 @@ function createExamSchedule({ announcement, file, table, failed }, student) {
   meta.className = "mt-0.5 text-xs text-slate-600";
   meta.textContent = `${student.department} · ${t("{n}. sınıf", { n: student.classYear })}`;
   const links = document.createElement("div");
-  links.className = "mt-1 flex flex-wrap gap-x-4 gap-y-1";
+  links.className = "flex flex-wrap gap-x-4 gap-y-1 px-1";
   for (const [label, url] of [[t("Duyuruyu bölüm sitesinde aç"), announcement.url], file && [t("Sınav takvimini indir"), file.url]].filter(Boolean)) {
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -1262,20 +1283,21 @@ function createExamSchedule({ announcement, file, table, failed }, student) {
     anchor.textContent = label;
     links.appendChild(anchor);
   }
-  card.append(title, meta, links);
-  section.appendChild(card);
+  heading.append(title, meta);
+  card.append(heading, createChevron());
+  section.appendChild(links);
 
   if (failed) {
     section.appendChild(createEmptyBox(t("Bu sınav takvimi alınamadı. Duyuruyu bölüm sitesinden açabilirsin.")));
-    return section;
+    return details;
   }
   if (!table?.found) {
     section.appendChild(createEmptyBox(t("Duyuruda okunabilir bir sınav tablosu (Excel) bulunamadı. Duyuruyu bölüm sitesinden açabilirsin.")));
-    return section;
+    return details;
   }
   if (table.exams.length === 0) {
     section.appendChild(createEmptyBox(t("Bu tabloda {n}. sınıf için sınav bulunamadı.", { n: student.classYear })));
-    return section;
+    return details;
   }
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -1283,7 +1305,7 @@ function createExamSchedule({ announcement, file, table, failed }, student) {
   for (const exam of table.exams) days.set(exam.date, [...(days.get(exam.date) || []), exam]);
   const tint = EXAM_TINTS[student.classYear] || EXAM_TINTS[1];
   for (const [date, exams] of days) section.appendChild(createExamDay(date, exams, tint, today));
-  return section;
+  return details;
 }
 
 function renderPortalContent(parsed) {
