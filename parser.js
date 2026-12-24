@@ -684,6 +684,14 @@ export function parseExamTableRows(rows, classYear) {
   return { found: true, exams, title: cleanText(title) };
 }
 
+// Ders sütunu dolu olan tam satırları sayar. Ders sütunu yoksa 0 döner.
+function countCourseRows({ headers, rows }) {
+  const column = headers.findIndex((header) => /^ders/.test(header.toLocaleLowerCase("tr-TR")));
+  if (column < 0) return 0;
+  return rows.filter((row) => row.length === headers.length && row[column]
+    && !/^(?:genel )?toplam/.test(row[column].toLocaleLowerCase("tr-TR"))).length;
+}
+
 export function parsePortalPage(htmlText, kind) {
   const { doc, semesters, selectedSemester, formState } = parseBasePage(htmlText);
   let tables = [];
@@ -728,10 +736,15 @@ export function parsePortalPage(htmlText, kind) {
       return {
         ...table,
         headers: table.headers.slice(0, -1),
-        rows: table.rows.map((row) => row.slice(0, -1)),
+        // Tek hücreli sayfa seçici satırı sütun atılınca boş kalır; görünmeyen satır kayıt sayılmaz.
+        rows: table.rows.map((row) => row.slice(0, -1)).filter((cells) => cells.some(Boolean)),
       };
-    });
+    }).filter((table) => table.rows.length);
   }
+
+  const rowCount = tables.reduce((total, table) => total + table.rows.length, 0);
+  // Devamsızlıkta başlıktaki sayı ders sayısıdır; toplam veya açıklama satırları sayılmaz.
+  const courseCount = kind === "attendance" ? tables.reduce((total, table) => total + countCourseRows(table), 0) : 0;
 
   const selectOptions = Array.from(doc.querySelectorAll("select"))
     .filter((select) => select.id !== "grdGenel_cmb_PageSelector" && select.id !== "cmbDonemler")
@@ -756,6 +769,6 @@ export function parsePortalPage(htmlText, kind) {
     profile,
     scheduleDays,
     selectOptions,
-    count: scheduleDays.reduce((total, day) => total + day.lessons.length, 0) || tables.reduce((total, table) => total + table.rows.length, 0),
+    count: scheduleDays.reduce((total, day) => total + day.lessons.length, 0) || courseCount || rowCount,
   };
 }
