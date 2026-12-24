@@ -35,7 +35,7 @@ Giriş yaptıktan sonra ana sayfada kişisel özet (AGNO, kayıt tarihi, aktif d
 | | Bölüm Ders Programı | Program ve sınıf seçerek bölüm programını görüntüleme |
 | | Sınav Takvimi | Sınav tarihleri, saatleri ve derslikler |
 | | Akademik Takvim | Dönem başlangıçları ve önemli tarihler |
-| Bilgiler ve iletişim | Danışman Bilgileri | Akademik danışmanın iletişim bilgileri |
+| Bilgiler | Danışman Bilgileri | Akademik danışmanın adı ve bölümü |
 | | Staj Bilgileri | Staj kaydı ve durumu |
 
 Ek özellikler:

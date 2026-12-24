@@ -35,7 +35,7 @@ After signing in, the home page shows a personal summary (GPA, registration date
 | | Department timetable | View the department timetable by choosing a program and year |
 | | Exam schedule | Exam dates, times and rooms |
 | | Academic calendar | Term start dates and important dates |
-| Information & contact | Advisor details | Contact details of your academic advisor |
+| Information | Advisor details | Name and department of your academic advisor |
 | | Internship info | Internship record and status |
 
 Additional features:
