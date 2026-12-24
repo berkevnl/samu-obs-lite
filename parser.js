@@ -450,10 +450,10 @@ function parseDepartmentSchedule(doc) {
   return days.filter((day, index) => index < 5 || day.lessons.length);
 }
 
-// Program/sınıf seçimi gelmiş ama ders yoksa sayfa geçerlidir, yalnızca boştur (OBS boş gün tablosunu basmayabilir).
+// Program ve sınıf seçicileri dolu gelmiş ama ders yoksa sayfa geçerlidir, yalnızca boştur (OBS boş gün tablosunu basmayabilir).
 // Okunamayan ders satırı varsa sayfa yapısı değişmiş olabilir; o zaman boş sayılmaz.
 function isEmptyDepartmentSchedule(doc) {
-  if (!doc.querySelector("select:not(#cmbDonemler) option")) return false;
+  if (!doc.querySelector("select#cmbProgram option") || !doc.querySelector("select#cmbSinif option")) return false;
   const tables = Array.from(doc.querySelectorAll('table[id^="grd"]')).filter((table) => /^grd\d$/.test(table.id));
   return tables.every((table) => parseTable(table).rows.every((cells) => cells.length < 2));
 }
@@ -783,6 +783,8 @@ export function parsePortalPage(htmlText, kind) {
 
   return {
     hasData: kind === "internship" || tables.length > 0 || profile.length > 0 || scheduleDays.some((day) => day.lessons.length > 0),
+    // Bölüm programı sayfası program seçicisinden tanınır; başka bir seçim kutusu yeterli değildir.
+    isDepartmentPage: kind === "departmentSchedule" && Boolean(doc.querySelector("select#cmbProgram")),
     // Geçerli ama derssiz sayfa; içerik bulunamadı uyarısı gösterilmez.
     isEmpty: kind === "departmentSchedule" && isEmptyDepartmentSchedule(doc),
     formState,

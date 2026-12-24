@@ -29,7 +29,7 @@ res=[]
 def check(n,ok,i=""): res.append(ok); print("PASS" if ok else "FAIL",n,i)
 ADV='<span id="lblAdSoyad">Ornek Danisman</span><span id="lblFakAd">F</span><span id="lblBolum">B</span><span id="lblProgram">P</span>'
 with sync_playwright() as p:
-    b=p.chromium.launch(channel="chrome"); pg=b.new_page(); state["adv"]=ADV
+    b=p.chromium.launch(channel="chrome"); pg=b.new_page(); pg.set_default_timeout(5000); pg.set_default_navigation_timeout(20000); state["adv"]=ADV
     errs=[]; pg.on("pageerror",lambda e:errs.append(str(e)))
     pg.route("http://127.0.0.1:8799/**",handle)
     pg.add_init_script("sessionStorage.setItem('obs_cookies','a=b');sessionStorage.setItem('obs_authenticated','1')")

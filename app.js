@@ -1730,8 +1730,8 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
     }
 
     const parsed = category.parse(html);
-    // Program/sınıf seçimi de ders de yoksa gelen sayfa ders programı değil, OBS'nin hata sayfasıdır.
-    if (categoryKey === "departmentSchedule" && !parsed.hasData && !parsed.selectOptions.length) {
+    // Program seçicisi de ders de yoksa gelen sayfa ders programı değil, OBS'nin hata sayfasıdır.
+    if (categoryKey === "departmentSchedule" && !parsed.hasData && !parsed.isDepartmentPage) {
       if (retried) {
         // Eski seçimin programı yeni seçimin altında kalıp yanıltmasın.
         currentView = null;

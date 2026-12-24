@@ -11,7 +11,7 @@ srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet,
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{srv.server_port}/"
 HOME = '<a href="/oibs/std/start.aspx?gkm=dep">Bölüm Ders Programı</a><span id="lblOgrenciAdSoyad">Test Kisi</span>'
-DEP = '<form><input type="hidden" name="__VIEWSTATE" value="x"></form><select id="cmbProgram" name="cmbProgram"><option value="1" selected>P</option></select>'
+DEP = '<form><input type="hidden" name="__VIEWSTATE" value="x"></form><select id="cmbProgram" name="cmbProgram"><option value="1" selected>P</option></select><select id="cmbSinif" name="cmbSinif"><option value="1" selected>1</option></select>'
 LESSON = '<table id="grd0"><tr><th>Saat</th><th>Kod</th><th>Ad</th><th>Derslik</th><th>Hoca</th></tr><tr><td>09:00-10:00</td><td>AB1 (1)</td><td>Ders A</td><td>D1</td><td>H</td></tr></table>'
 ATT = '<select id="cmbDonemler"><option value="1" selected>D1</option><option value="2">D2</option></select><table id="grd"><tr><th>Ders Kodu</th><th>Ders</th></tr><tr><td>C1</td><td>YOKLAMA</td></tr></table>'
 CAL = '<table id="grdT"><tr><th>Takvim Adı</th></tr><tr><td>TAKVIM-ICERIK</td></tr></table>'
@@ -21,7 +21,7 @@ def reset(**k):
 with sync_playwright() as p:
     b = p.chromium.launch(channel="chrome")
     def page_for(slow_overview):
-        ctx = b.new_context(); pg = ctx.new_page()
+        ctx = b.new_context(); pg = ctx.new_page(); pg.set_default_timeout(5000); pg.set_default_navigation_timeout(20000)
         held = []
         def handle(route):
             path = urlparse(route.request.url).path

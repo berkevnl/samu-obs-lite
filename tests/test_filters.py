@@ -29,6 +29,7 @@ def handle(route):
             t,p,c=q["__VIEWSTATE"].split("|"); np=q.get("cmbProgram",p)
             c="1" if np!=p or q["__EVENTTARGET"]=="cmbProgram" else q.get("cmbSinif",c)
             body=pagehtml(q.get("cmbDonemler",t),np,c)
+            if st.get("broken",0)>0: st["broken"]-=1; body=st["page"]
     route.fulfill(status=code,body=body,headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Expose-Headers":"*","Content-Type":"text/html; charset=utf-8","X-OBS-Final-Url":path})
 res=[]
 def check(n,ok,i=""): res.append(ok); print("PASS" if ok else "FAIL",n,i)
@@ -36,7 +37,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(channel="chrome")
     def start(**k):
         st.clear(); st.update(ready=False,fail=0,posts=0,gets=0,**k)
-        pg=b.new_context().new_page(); pg.route("http://127.0.0.1:8799/**",handle)
+        pg=b.new_context().new_page(); pg.set_default_timeout(5000); pg.set_default_navigation_timeout(20000); pg.route("http://127.0.0.1:8799/**",handle)
         pg.add_init_script("sessionStorage.setItem('obs_cookies','a=b');sessionStorage.setItem('obs_authenticated','1')")
         pg.goto(f"http://127.0.0.1:{srv.server_port}/"); pg.wait_for_selector("#category-hub:not(.hidden)"); pg.wait_for_timeout(300)
         pg.evaluate("document.querySelector('.category-card[data-category=departmentSchedule]').click()"); pg.wait_for_function("document.querySelector('#module-content').innerText.includes('DERS-1-1-1')")
@@ -69,5 +70,17 @@ with sync_playwright() as p:
         empty_case("5i empty class, header-only day table: no warning",f'<table id="grd0">{HEAD}</table>',False)
         empty_case("5j empty class, 'no records' row: no warning",f'<table id="grd0">{HEAD}<tr><td colspan="5">Kayıt bulunamadı</td></tr></table>',False)
         empty_case("5k unreadable rows keep the warning",f'<table id="grd0">{HEAD}<tr><td>09:00</td><td>X</td></tr></table>',True)
+    if PART in ("all","broken"):
+        # Pages without the real program/class selectors must never pass as an empty timetable.
+        FORM='<form><input type="hidden" name="__VIEWSTATE" value="9|9|9"></form>'
+        OTHER=FORM+sel("cmbDil","12","1")
+        pg=start(page=OTHER,broken=1); pick(pg,C,"3"); expect("5l unrelated select once: retried, selection kept",pg,"1-1-3")
+        pg=start(page=OTHER,broken=99); pick(pg,C,"3"); s=state(pg)
+        check("5m unrelated select, lasting: error, not empty","döndürmedi" in s["banner"] and s["sel"]=="1-1-3" and st["posts"]==2,s)
+        st["broken"]=0; pick(pg,C,"4"); expect("5n works again after the broken page",pg,"1-1-4")
+        pg=start(page=FORM+sel("cmbProgram","12","1")+sel("cmbDil","12","1"),broken=99); pick(pg,C,"3"); s=state(pg)
+        check("5o class selector missing: warning, not empty",bool(s["banner"]),s)
+        pg=start(page=FORM+sel("cmbProgram","","")+sel("cmbSinif","",""),broken=99); pick(pg,C,"3"); s=state(pg)
+        check("5p selectors without options: warning, not empty",bool(s["banner"]),s)
     b.close()
 print(sum(res),"/",len(res)); sys.exit(0 if all(res) else 1)
