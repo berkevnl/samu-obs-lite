@@ -1,4 +1,4 @@
-import { parseEnrolledCoursesHtml, parseGradesHtml, parsePortalPage, parseSiteAnnouncementHtml, parseSiteHomeHtml, parseStudentOverviewHtml, parseStudentFaculty, parseStudentDepartment, parseStudentClassYear, expandFacultyName, findDepartmentSite, parseDepartmentAnnouncementsHtml, parseExamTableRows } from "./parser.js";
+import { parseEnrolledCoursesHtml, parseGradesHtml, parseGradeStatsLink, parseGradeStatsHtml, examKey, parsePortalPage, parseSiteAnnouncementHtml, parseSiteHomeHtml, parseStudentOverviewHtml, parseStudentFaculty, parseStudentDepartment, parseStudentClassYear, expandFacultyName, findDepartmentSite, parseDepartmentAnnouncementsHtml, parseExamTableRows } from "./parser.js";
 import { readXlsxRows } from "./xlsx.js";
 import { getPref, setPref } from "./prefs.js";
 import { applyStaticTranslations, getLang, setLang, t } from "./i18n.js";
@@ -84,6 +84,9 @@ let overviewLoading = false;
 let currentView = null; // { category, parsed } — dil değişince yeniden çizmek için
 let siteFeed = { status: "loading", news: [], announcements: [] };
 let siteFeedRequest = 0; // Çıkıştan sonra gelen eski yanıtlar yok sayılır.
+let gradeCards = new Map(); // Ders → ekrandaki kartı; ortalama gelince yalnızca o kart yenilenir.
+const classAverageCache = new Map(); // Yalnızca bellekte tutulur, çıkışta silinir.
+let classAverageQueue = Promise.resolve();
 let studentPlacementPending = null; // Sınav takvimi, bölüm ve sınıf okunana kadar bu isteği bekler.
 
 function getStoredCookies() {
@@ -383,6 +386,8 @@ function clearSession() {
   overviewLoading = false;
   siteFeedRequest += 1;
   studentPlacementPending = null;
+  classAverageCache.clear();
+  gradeCards = new Map();
   siteFeed = { status: "loading", news: [], announcements: [] };
   if (profileObjectUrl) URL.revokeObjectURL(profileObjectUrl);
   profileObjectUrl = null;
@@ -809,7 +814,7 @@ function createLetterBadge(letter, { small = false } = {}) {
 }
 
 // Not değeri: küçük etiket, altında büyük rakam. Girilmemiş not soluk görünür.
-function createScore(label, value, { quiet = false } = {}) {
+function createScore(label, value, { quiet = false, classAverage = "" } = {}) {
   const score = document.createElement("div");
   const labelEl = document.createElement("span");
   labelEl.className = "block text-xs text-slate-500";
@@ -820,12 +825,85 @@ function createScore(label, value, { quiet = false } = {}) {
   valueEl.className = `block tabular-nums leading-tight ${quiet ? "text-lg" : "text-3xl"} ${tone}`;
   valueEl.textContent = value || "--";
   score.append(labelEl, valueEl);
+  if (classAverage) {
+    const averageEl = document.createElement("span");
+    averageEl.className = "mt-0.5 block whitespace-nowrap text-xs tabular-nums text-slate-500";
+    averageEl.textContent = `${t("Sınıf ort.")} ${classAverage}`;
+    score.appendChild(averageEl);
+  }
   return score;
 }
 
 // ---------------------------------------------------------------------------
 // Modül görünümleri
 // ---------------------------------------------------------------------------
+
+// Sınıf ortalamaları OBS'de her dersin ayrı "İstatistik" sayfasındadır. Notlar gösterildikten sonra
+// sırayla okunur: OBS seçilen dersi oturumda tuttuğu için iki paralel istek bile yanlış dersi döndürür
+// ve oturumu kapatır. Dönem hızlıca değişirse yeni yükleme de öncekinin bitmesini bekler.
+function loadClassAverages(parsed) {
+  classAverageQueue = classAverageQueue.then(() => readClassAverages(parsed)).catch(() => {});
+  return classAverageQueue;
+}
+
+async function readClassAverages(parsed) {
+  const isCurrent = () => currentView?.parsed === parsed && activeCategoryKey === "grades";
+  const { path } = CATEGORIES.grades;
+  let failed = false;
+
+  for (const course of parsed.courses) {
+    if (!isCurrent()) return;
+    const hasGrade = [course.average, ...course.exams.map((exam) => exam.score)].some((value) => value && value !== "--");
+    if (!course.statsTarget || !hasGrade) continue;
+    const cacheKey = [parsed.selectedSemester, course.code, course.branch, ...course.exams.map((exam) => exam.score), course.average].join("|");
+    let stats = classAverageCache.get(cacheKey);
+    if (!stats) {
+      try {
+        const popup = await obsFetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            ...parsed.formState,
+            cmbDonemler: parsed.selectedSemester,
+            __EVENTTARGET: course.statsTarget,
+            __EVENTARGUMENT: "",
+          }).toString(),
+          refererPath: path,
+        });
+        const popupHtml = await popup.response.text();
+        if (!isCurrent()) return;
+        const link = parseGradeStatsLink(popupHtml);
+        if (!link) {
+          // Not listesi dönmediyse oturum kapanmıştır; kalan dersler için istek atılmaz.
+          if (!popup.response.ok || !parseHtml(popupHtml).querySelector("#grd_not_listesi")) {
+            failed = true;
+            break;
+          }
+          continue;
+        }
+        const target = new URL(link, `${OBS_ORIGIN}${path}`);
+        if (target.origin !== OBS_ORIGIN) continue;
+        const page = await obsFetch(`${target.pathname}${target.search}`, { method: "GET", refererPath: path });
+        stats = parseGradeStatsHtml(await page.response.text());
+      } catch {
+        failed = true;
+        break;
+      }
+      if (!isCurrent()) return;
+      // Başka bir dersin sayfası geldiyse yanlış ortalama göstermektense hiç gösterilmez.
+      if (stats.code !== course.code) {
+        failed = true;
+        continue;
+      }
+      classAverageCache.set(cacheKey, stats);
+    }
+    course.classAverages = stats;
+    const card = createGradeCard(course);
+    gradeCards.get(course)?.replaceWith(card);
+    gradeCards.set(course, card);
+  }
+  if (failed && isCurrent()) showStatus(t("Sınıf ortalamalarının bir kısmı alınamadı."));
+}
 
 function renderGradesContent(parsed) {
   els.moduleCount.textContent = t("{n} ders", { n: parsed.courses.length });
@@ -835,64 +913,66 @@ function renderGradesContent(parsed) {
   }
 
   const list = document.createElement("div");
-  list.className = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
+  list.className = "grid gap-3 lg:grid-cols-2";
 
-  for (const course of parsed.courses) {
-    const card = document.createElement("article");
-    card.className = "flex min-w-0 flex-col rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200";
+  gradeCards = new Map(parsed.courses.map((course) => [course, createGradeCard(course)]));
+  list.append(...gradeCards.values());
+  els.moduleContent.appendChild(list);
+}
 
-    const header = document.createElement("div");
-    header.className = "flex items-start justify-between gap-3";
+function createGradeCard(course) {
+  const card = document.createElement("article");
+  card.className = "flex min-w-0 flex-col rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200";
 
-    const identity = document.createElement("div");
-    identity.className = "min-w-0";
-    const courseName = document.createElement("h3");
-    courseName.className = "text-base font-semibold leading-snug text-slate-900";
-    courseName.textContent = course.name;
-    const meta = document.createElement("p");
-    meta.className = "mt-0.5 text-xs text-slate-500";
-    meta.textContent = `${course.code}, ${t("Şube")} ${course.branch}`;
-    identity.append(courseName, meta);
+  const header = document.createElement("div");
+  header.className = "flex items-start justify-between gap-3";
 
-    const statusPill = document.createElement("span");
-    statusPill.className = `shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${getStatusPillClasses(course.resultStatus, course.passStatus)}`;
-    statusPill.textContent = course.passStatus && course.passStatus !== "--"
-      ? `${course.resultStatus} · ${course.passStatus}`
-      : course.resultStatus;
-    header.append(identity, statusPill);
+  const identity = document.createElement("div");
+  identity.className = "min-w-0";
+  const courseName = document.createElement("h3");
+  courseName.className = "text-base font-semibold leading-snug text-slate-900";
+  courseName.textContent = course.name;
+  const meta = document.createElement("p");
+  meta.className = "mt-0.5 text-xs text-slate-500";
+  meta.textContent = `${course.code}, ${t("Şube")} ${course.branch}`;
+  identity.append(courseName, meta);
 
-    // Notlar kartın altında aynı hizada durur; solda sınavlar, sağda ortalama ve harf notu.
-    const scores = document.createElement("div");
-    scores.className = "mt-auto pt-3";
-    const row = document.createElement("div");
-    row.className = "flex items-end justify-between gap-4 border-t border-slate-100 pt-3";
+  const statusPill = document.createElement("span");
+  statusPill.className = `shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${getStatusPillClasses(course.resultStatus, course.passStatus)}`;
+  statusPill.textContent = course.passStatus && course.passStatus !== "--"
+    ? `${course.resultStatus} · ${course.passStatus}`
+    : course.resultStatus;
+  header.append(identity, statusPill);
 
-    const exams = document.createElement("div");
-    exams.className = "flex min-w-0 flex-wrap items-end gap-x-6 gap-y-2";
-    for (const exam of course.exams) {
-      exams.appendChild(createScore(t(exam.label), exam.score));
-    }
-    if (course.exams.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "text-xs text-slate-500";
-      empty.textContent = t("Henüz sınav notu girilmedi");
-      exams.appendChild(empty);
-    }
+  // Notlar kartın altında aynı hizada durur; solda sınavlar, sağda ortalama ve harf notu.
+  const scores = document.createElement("div");
+  scores.className = "mt-auto pt-3";
+  const row = document.createElement("div");
+  row.className = "flex items-end justify-between gap-3 border-t border-slate-100 pt-3";
 
-    const result = document.createElement("div");
-    result.className = "flex shrink-0 items-end gap-3";
-    result.append(
-      createScore(t("Ortalama"), course.average || "--", { quiet: true }),
-      createLetterBadge(course.letterGrade, { small: true }),
-    );
-
-    row.append(exams, result);
-    scores.appendChild(row);
-    card.append(header, scores);
-    list.appendChild(card);
+  const exams = document.createElement("div");
+  exams.className = "flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2";
+  for (const exam of course.exams) {
+    exams.appendChild(createScore(t(exam.label), exam.score, { classAverage: course.classAverages?.exams[examKey(exam.label)] }));
+  }
+  if (course.exams.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "text-xs text-slate-500";
+    empty.textContent = t("Henüz sınav notu girilmedi");
+    exams.appendChild(empty);
   }
 
-  els.moduleContent.appendChild(list);
+  const result = document.createElement("div");
+  result.className = "flex shrink-0 items-end gap-3";
+  result.append(
+    createScore(t("Ortalama"), course.average || "--", { quiet: true, classAverage: course.classAverages?.overall }),
+    createLetterBadge(course.letterGrade, { small: true }),
+  );
+
+  row.append(exams, result);
+  scores.appendChild(row);
+  card.append(header, scores);
+  return card;
 }
 
 function renderEnrolledContent(parsed) {
@@ -1408,6 +1488,7 @@ const CATEGORIES = {
     path: "/oibs/std/not_listesi_op.aspx",
     parse: parseGradesHtml,
     render: renderGradesContent,
+    afterRender: loadClassAverages,
   },
   enrolled: {
     title: "Alınan Dersler",
@@ -1613,6 +1694,7 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
     }
     currentView = { category, parsed };
     renderParsedView(category, parsed);
+    void category.afterRender?.(parsed);
   } catch (err) {
     showStatus(t("{title} yüklenirken hata oluştu: {msg}", { title: t(category.title), msg: err.message }));
   } finally {

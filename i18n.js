@@ -104,6 +104,8 @@ const EN = {
   "{n} kayıt": "{n} records",
   "Staj kaydı": "Internship record",
   "Ortalama": "Average",
+  "Sınıf ort.": "Class avg.",
+  "Sınıf ortalamalarının bir kısmı alınamadı.": "Some class averages could not be loaded.",
   "Toplam Ders": "Total courses",
   "Toplam Kredi": "Total credits",
   "Toplam AKTS": "Total ECTS",

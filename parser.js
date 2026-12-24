@@ -223,6 +223,8 @@ export function parseGradesHtml(htmlText) {
       average: cleanText(cells[5].textContent),
       letterGrade: cleanText(cells[6].textContent),
       passStatus: cleanText(cells[7].textContent),
+      // Satırdaki "İstatistik" düğmesinin postback hedefi; sınıf ortalamaları buradan açılır.
+      statsTarget: row.querySelector('a[id*="btnIstatistik"]')?.getAttribute("href")?.match(/__doPostBack\('([^']+)'/)?.[1] || "",
     });
   }
 
@@ -232,6 +234,47 @@ export function parseGradesHtml(htmlText) {
     selectedSemester,
     formState,
     courses,
+  };
+}
+
+// "İstatistik" düğmesinin yanıtındaki açılır pencere adresi.
+export function parseGradeStatsLink(htmlText) {
+  return htmlText.match(/prolizPopup[\s\S]{0,200}?['"]([^'"]*start\.aspx[^'"]*)['"]/)?.[1].replace(/&amp;/g, "&") || "";
+}
+
+// Not listesi "Vize" / "Final" yazar, istatistik sayfası "Ara Sınav(%40) İlan Edildi:…" / "Yarıyıl Sonu Sınavı(%60)…".
+// İkisi de aynı ada indirgenir. "Ara Sınav Mazeret" gibi ayrı sınavlar ayrı kalır.
+export function examKey(label) {
+  return cleanText((label || "").replace(/\(%[\s\S]*$|İlan Edildi[\s\S]*$/, ""))
+    .toLocaleLowerCase("tr-TR")
+    .replace(/^ara sınavı?(?=\s*\d*$)/, "vize")
+    .replace(/^(?:yarıyıl sonu|dönem sonu|final)(?: sınavı)?(?=\s*\d*$)/, "final")
+    .replace(/^bütünleme sınavı$/, "bütünleme")
+    .replace(/\s+(?=\d+$)/, "");
+}
+
+// Sınav İstatistikleri sayfası: sınav başına ve ders geneli sınıf ortalaması. Yayımlanmamış değer boş kalır.
+export function parseGradeStatsHtml(htmlText) {
+  const doc = new DOMParser().parseFromString(htmlText, "text/html");
+  const readRows = (id) => Array.from(doc.querySelectorAll(`#${id} tr`), (row) =>
+    Array.from(row.querySelectorAll("th, td"), (cell) => cleanText(cell.textContent)));
+  const toAverage = (value) => (/^\d+(?:[.,]\d+)?$/.test(value || "") && parseFloat(value.replace(",", ".")) > 0 ? value : "");
+
+  const exams = {};
+  let current = "";
+  for (const [label = "", value = ""] of readRows("grdIstSnv")) {
+    if (/\(%\d|İlan Edildi/.test(label)) {
+      current = examKey(label);
+    } else if (current && /not ortalaması$/i.test(label) && toAverage(value)) {
+      exams[current] ??= value;
+    }
+  }
+  const course = readRows("grdDers").flat();
+  const codeIndex = course.indexOf("Ders Kodu");
+  return {
+    code: codeIndex >= 0 ? course[codeIndex + 1] || "" : "",
+    exams,
+    overall: toAverage(readRows("grdIst").find(([label]) => label === "Sınıf Ortalaması")?.[1]),
   };
 }
 
