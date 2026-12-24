@@ -139,6 +139,7 @@ const EN = {
   "Belgeyi aç": "Open document",
   "İndir": "Download",
   "Transkript bağlantısı OBS menüsünde bulunamadı.": "The transcript link was not found in the OBS menu.",
+  "OBS bölüm ders programını döndürmedi. Lütfen tekrar dene.": "OBS did not return the department timetable. Please try again.",
   "OBS transkript belgesi döndürmedi.": "OBS did not return a transcript document.",
 };
 

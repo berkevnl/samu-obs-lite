@@ -88,6 +88,7 @@ let gradeCards = new Map(); // Ders → ekrandaki kartı; ortalama gelince yaln�
 const classAverageCache = new Map(); // Yalnızca bellekte tutulur, çıkışta silinir.
 let classAverageQueue = Promise.resolve();
 let categoryRequest = 0; // Sayfa veya dönem değişince eski isteğin yanıtı yok sayılır.
+let overviewPending = Promise.resolve();
 let studentPlacementPending = null; // Sınav takvimi, bölüm ve sınıf okunana kadar bu isteği bekler.
 
 function getStoredCookies() {
@@ -387,6 +388,7 @@ function clearSession() {
   overviewLoading = false;
   siteFeedRequest += 1;
   studentPlacementPending = null;
+  overviewPending = Promise.resolve();
   categoryRequest += 1;
   classAverageCache.clear();
   gradeCards = new Map();
@@ -1694,6 +1696,9 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
     } else {
       let path = category.path;
       if (category.menuLabel) {
+        // Menü bağlantısı hedef sayfayı oturumda tutar; paralel istekler araya girerse OBS hata sayfası döndürür.
+        await Promise.all([overviewPending, classAverageQueue]);
+        if (isStale()) return;
         const menu = await findMenuLink(category.menuLabel);
         if (isStale()) return;
         if (menu.expired) {
@@ -1718,6 +1723,12 @@ async function openCategory(categoryKey, { semesterValue = null, filterValues = 
     }
 
     const parsed = category.parse(html);
+    // Program/sınıf seçimi de ders de yoksa gelen sayfa ders programı değil, OBS'nin hata sayfasıdır.
+    if (categoryKey === "departmentSchedule" && !parsed.hasData && !parsed.selectOptions.length) {
+      if (retried) throw new Error(t("OBS bölüm ders programını döndürmedi. Lütfen tekrar dene."));
+      activeFormState = null;
+      return openCategory(categoryKey, { retried: true });
+    }
     activeFormState = parsed.formState || null;
     for (const filter of parsed.selectOptions || []) {
       // Sunucunun döndürdüğü seçim her zaman geçerlidir (ör. program değişince sınıf sıfırlanır).
@@ -1816,7 +1827,7 @@ els.loginForm.addEventListener("submit", async (event) => {
     updateDashboardOverview(html);
     showDashboardHub();
     void loadSiteFeed();
-    void loadDashboardOverview(html);
+    overviewPending = loadDashboardOverview(html).catch(() => {});
   } catch (err) {
     showError(err.message || t("Giriş isteği sırasında hata oluştu."));
   } finally {
@@ -1916,7 +1927,7 @@ async function bootstrap() {
       updateDashboardOverview(html);
       showDashboardHub();
       void loadSiteFeed();
-      void loadDashboardOverview();
+      overviewPending = loadDashboardOverview().catch(() => {});
     } else {
       clearSession();
       await initLoginPage();
