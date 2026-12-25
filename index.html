@@ -9,6 +9,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..700&display=swap" rel="stylesheet" />
   <link href="./style.css" rel="stylesheet" />
+  <script>
+    // Açık oturum varsa giriş ekranı hiç çizilmez; oturum doğrulanınca app.js bu sınıfı kaldırır.
+    if (sessionStorage.getItem("obs_cookies") && sessionStorage.getItem("obs_authenticated") === "1") document.documentElement.classList.add("session-checking");
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     // Gri tonlar style.css'teki tema değişkenlerinden gelir; koyu temada ayrıca ezilmeleri gerekmez.
@@ -38,6 +42,7 @@
   </header>
 
   <main>
+    <p id="session-loading" class="loading" role="status" data-i18n>Yükleniyor…</p>
 
     <!-- Giriş Ekranı -->
     <section id="login-section">

@@ -166,6 +166,9 @@ body:not([data-theme="dark"]) .theme-sun, body[data-theme="dark"] .theme-moon { 
 }
 
 /* Sayfa yenilenirken açık oturum doğrulanana kadar */
+#session-loading { display: none; justify-content: center; padding-top: 30vh; }
+.session-checking #session-loading { display: flex; }
+.session-checking #login-section { display: none; }
 
 /* Giriş */
 .login-layout { display: grid; min-height: calc(100dvh - 3.5rem - 1px); grid-template-rows: auto 1fr; }

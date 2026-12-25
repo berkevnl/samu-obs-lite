@@ -1877,4 +1877,7 @@ async function bootstrap() {
   }
 }
 
-bootstrap().catch(() => initLoginPage());
+bootstrap()
+  // Bağlantı kurulamazsa giriş ekranı kendi hata mesajını gösterir. Oturum silinmez, yenileyince tekrar denenir.
+  .catch(() => initLoginPage())
+  .finally(() => document.documentElement.classList.remove("session-checking"));
