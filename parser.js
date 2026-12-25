@@ -395,7 +395,7 @@ function formatRoom(value) {
   const room = cleanText(match[1]);
   const building = titleCaseTurkish(match[2]);
   const parts = [room, building].filter((part, index, all) => part && all.findIndex((item) => item.toLocaleLowerCase("tr-TR") === part.toLocaleLowerCase("tr-TR")) === index);
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 function parseTimeRange(value) {

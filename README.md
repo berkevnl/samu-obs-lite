@@ -69,7 +69,9 @@ Veriler sunucuda saklanmaz. Worker yalnızca iletir, arayüz gelen sayfaları ta
 
 ```
 samu-obs-lite/
-├── index.html       # Sayfa iskeleti, stiller ve giriş/modül görünümleri
+├── index.html       # Sayfa iskeleti ve giriş/modül görünümleri
+├── style.css        # Tema renkleri ve tüm arayüz stilleri
+├── coast.svg        # Giriş ekranı ve öğrenci kartının deseni
 ├── app.js           # Uygulama mantığı: giriş, oturum, modül yükleme, görüntüleme
 ├── parser.js        # Uzak sayfaları ayrıştıran fonksiyonlar
 ├── i18n.js          # Türkçe/İngilizce çeviri sözlüğü

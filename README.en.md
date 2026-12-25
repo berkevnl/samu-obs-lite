@@ -69,7 +69,9 @@ Nothing is stored on a server. The Worker only forwards requests, and the interf
 
 ```
 samu-obs-lite/
-├── index.html        # Page shell, styles, sign-in and module views
+├── index.html        # Page shell, sign-in and module views
+├── style.css         # Theme colours and all interface styles
+├── coast.svg         # Pattern on the sign-in screen and student card
 ├── app.js            # Application logic: sign-in, session, module loading, rendering
 ├── parser.js         # Functions that parse the remote pages
 ├── i18n.js           # Turkish/English translation dictionary
