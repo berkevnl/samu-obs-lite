@@ -69,7 +69,9 @@ function parseBasePage(htmlText) {
   return { doc, semesters, selectedSemester, formState };
 }
 
-function findLabeledValue(doc, labels) {
+// accept: verilirse yalnızca bu koşula uyan değer kabul edilir, uymayan aday atlanıp aramaya devam edilir.
+// separated: değer etiketten ":" ya da ayrı bir öğeyle ayrılmış mı ("Bölüm Ders Programı" menü bağlantısında ayrılmamıştır).
+function findLabeledValue(doc, labels, accept = Boolean) {
   const wanted = new Set(labels.map((label) => label.toLocaleLowerCase("tr-TR").replace(/[:：]$/, "")));
   const candidates = Array.from(doc.querySelectorAll("label, th, td, dt, dd, span, strong, b, p, div, li, small"));
   for (const node of candidates) {
@@ -79,7 +81,7 @@ function findLabeledValue(doc, labels) {
     );
     if (inlineLabel) {
       const remainder = cleanText(node.textContent).slice(inlineLabel.length).replace(/^\s*[:：-]?\s*/, "");
-      if (remainder && !wanted.has(remainder.toLocaleLowerCase("tr-TR"))) return remainder;
+      if (remainder && !wanted.has(remainder.toLocaleLowerCase("tr-TR")) && accept(remainder, /[:：]/.test(cleanText(node.textContent).charAt(inlineLabel.length)))) return remainder;
     }
     if (!wanted.has(nodeText)) continue;
 
@@ -88,14 +90,15 @@ function findLabeledValue(doc, labels) {
       const cells = Array.from(row.querySelectorAll("th, td"));
       const index = cells.findIndex((cell) => cell === node || cell.contains(node));
       const value = cells.slice(index + 1).map((cell) => cleanText(cell.textContent)).find(Boolean);
-      if (value) return value;
+      if (value && accept(value, true)) return value;
     }
 
     const next = node.nextElementSibling;
-    if (next && cleanText(next.textContent)) return cleanText(next.textContent);
+    const nextText = cleanText(next?.textContent);
+    if (nextText && accept(nextText, true)) return nextText;
     if (node.tagName === "LABEL" && node.htmlFor) {
       const control = doc.getElementById(node.htmlFor);
-      if (control?.value) return cleanText(control.value);
+      if (control?.value && accept(cleanText(control.value), true)) return cleanText(control.value);
     }
   }
   return "";
@@ -111,6 +114,11 @@ function findAgno(doc) {
   const pageText = cleanText(doc.body?.textContent);
   const match = pageText.match(/(?:\bAGNO\b|\bGANO\b|Genel Akademik Not Ortalaması|Genel Not Ortalaması|Başarı Not Ortalaması)(?:\s*\([^)]*\))?\s*[:：-]?\s*([0-4](?:[.,]\d{1,3})?)/i);
   return match?.[1] || "";
+}
+
+// "Dönem Ortalamaları" gibi başlıklar dönem sanılmasın: değerde yıl aralığı ya da yarıyıl adı aranır.
+function isTermName(value) {
+  return value.length <= 60 && /\d{4}\s*[-/]\s*\d{4}|(?:^|[^\p{L}])(?:güz|bahar|yaz)(?![\p{L}])/u.test(value.toLocaleLowerCase("tr-TR"));
 }
 
 export function parseStudentOverviewHtml(htmlText) {
@@ -166,8 +174,8 @@ export function parseStudentOverviewHtml(htmlText) {
     studentNumber,
     agno: findAgno(doc),
     registrationDate,
-    activeTerm: selectedOption?.label || findLabeledValue(doc, ["Aktif Dönem", "Dönem"]),
-    learningInfo: findLabeledValue(doc, ["Öğrenim Bilgisi", "Öğrenim Türü", "Program", "Bölüm"]),
+    activeTerm: selectedOption?.label || findLabeledValue(doc, ["Aktif Dönem", "Dönem"], isTermName),
+    learningInfo: findLabeledValue(doc, ["Öğrenim Bilgisi", "Öğrenim Türü", "Program", "Bölüm"], (value, separated) => separated),
   };
 }
 
